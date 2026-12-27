@@ -2,10 +2,11 @@ import { createEffect, createSignal, For, onSettled, Show } from "solid-js";
 import type { Terminal as XTerm } from "@xterm/xterm";
 import type { Pty } from "unkernel/web";
 import {
-  Activity, ArrowDownToLine, CircleCheck, CircleX, Columns2, Cpu, Eraser, FilePlus2,
+  Activity, ArrowDownToLine, CircleCheck, CircleX, Columns2, Cpu, Eraser, Eye, FilePlus2,
   FileText, FolderOpen, HardDrive, LoaderCircle, Maximize2, Minimize2, PanelLeft,
   Play, RefreshCw, RotateCcw, Save, SquareTerminal, WifiOff, X, Zap,
 } from "@lucide/solid";
+import { Preview, type Output } from "./Preview";
 import { Terminal } from "./Terminal";
 import { type Guest, type Image, images, createGuest } from "./guest";
 import { listFiles, readText, saveText, type WorkspaceFile } from "./files";
@@ -31,6 +32,8 @@ export function Workspace(props: { name: string; image: Image; active: boolean; 
   let fileDialog!: HTMLDialogElement;
   let filename!: HTMLInputElement;
   let editor!: HTMLTextAreaElement;
+  const [preview, setPreview] = createSignal<Output>();
+  const [reporting, setReporting] = createSignal(false);
   const [progress, setProgress] = createSignal(0);
   const [status, setStatus] = createSignal<Status>("Starting");
   const [files, setFiles] = createSignal<WorkspaceFile[]>([]);
@@ -74,10 +77,36 @@ export function Workspace(props: { name: string; image: Image; active: boolean; 
     } finally { pty = undefined; }
   }
 
+  async function showReport() {
+    if (!guest || reporting() || (changed() && doc()?.name === "report.sh")) return;
+    hideDrawer();
+    setReporting(true);
+    try {
+      const response = await guest.exec("/bin/sh", ["report.sh"], {
+        signal: AbortSignal.timeout(15000),
+        maxBuffer: 32 * 1024,
+      });
+      if (response.exitCode !== 0) throw new Error(response.stderr || "The report failed.");
+      setPreview({ name: "report.sh", html: response.stdout, report: true });
+    } catch (reason) { fail(reason); }
+    finally { setReporting(false); }
+  }
+
+  function displayed() {
+    const output = preview();
+    const current = doc();
+    if (output && !output.report && current && output.name === current.name) {
+      return { ...output, html: current.text };
+    }
+    return output;
+  }
+
   async function boot(term: XTerm) {
     terminal = term;
     try {
       guest = await createGuest(props.image, lifetime.signal, setProgress);
+      lifetime.signal.throwIfAborted();
+      if (matchMedia("(min-width: 1031px)").matches) await showReport();
       lifetime.signal.throwIfAborted();
       terminal.write(banner(guest.system, terminal.cols));
       void refresh();
@@ -203,7 +232,7 @@ export function Workspace(props: { name: string; image: Image; active: boolean; 
   });
 
   return (
-    <section hidden={!props.active} class={["workspace", { expanded: fullscreen(), "with-sidebar": sidebar() }]} aria-label={props.name}>
+    <section hidden={!props.active} class={["workspace", { expanded: fullscreen(), "with-sidebar": sidebar(), "with-preview": !!preview() }]} aria-label={props.name}>
       <Show when={sidebar() && !fullscreen()}>
         <button aria-label="Hide explorer" class="shade" onClick={() => setSidebar(false)} />
         <aside>
@@ -225,6 +254,8 @@ export function Workspace(props: { name: string; image: Image; active: boolean; 
           </div>
           <div class="commands">
             <h2><Zap />Quick commands</h2>
+            <button class="command" disabled={!available() || reporting() || busy() || (changed() && doc()?.name === "report.sh")}
+              onClick={() => void showReport()}><Eye /><span>View report<code>sh report.sh</code></span><Play class="run" /></button>
             <For each={commands}>{item =>
               <button class="command" disabled={!available() || working() || busy() || (changed() && item.command.startsWith("sh "))}
                 onClick={() => void run(item.command)}>
@@ -249,6 +280,7 @@ export function Workspace(props: { name: string; image: Image; active: boolean; 
           <div class="spacer" />
           <Show when={!editing()} fallback={
             <>
+              <Show when={/\.html?$/i.test(doc()?.name ?? "")}><button class="icon" aria-label="Preview HTML" title="Preview HTML" onClick={() => { setFullscreen(false); setPreview({ name: doc()!.name, html: editor.value }); }}><Eye /></button></Show>
               <Show when={doc()?.name.endsWith(".sh")}><button class="icon" aria-label="Compare this script" title="Compare this script in two fresh guests" onClick={() => props.compare(editor.value)}><Columns2 /></button></Show>
               <button class="icon" aria-label="Download file" title="Download file" onClick={download}><ArrowDownToLine /></button>
               <button class="save" disabled={!changed() || busy()} onClick={() => void save()}><Save />Save</button>
@@ -290,6 +322,10 @@ export function Workspace(props: { name: string; image: Image; active: boolean; 
           </div>
         }</Show>
       </main>
+      <Show when={!fullscreen() && displayed()}>{output =>
+        <Preview output={output()} refresh={() => void showReport()} close={() => setPreview(undefined)}
+          busy={reporting() || busy() || (changed() && doc()?.name === "report.sh")} />
+      }</Show>
       <footer>
         <span class={["state", status().toLowerCase()]}><i />{status()}</span>
         <span><Cpu />{images[props.image]}</span>

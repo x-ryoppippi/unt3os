@@ -5,6 +5,7 @@ import instructions from "../guest/AGENTS.md?raw";
 import readme from "../guest/README.md?raw";
 import hello from "../guest/hello.sh?raw";
 import check from "../guest/check.sh?raw";
+import report from "../guest/report.sh?raw";
 import tools from "../guest/unt3os?raw";
 
 export const images = {
@@ -29,6 +30,7 @@ const seed = {
   "/workspace/README.md": readme,
   "/workspace/hello.sh": hello,
   "/workspace/check.sh": check,
+  "/workspace/report.sh": report,
 };
 
 export async function createGuest(image: Image, signal: AbortSignal, progress: (percent: number) => void): Promise<Guest> {
@@ -59,7 +61,9 @@ export async function createGuest(image: Image, signal: AbortSignal, progress: (
       const saved = await vm.exec("/bin/sh", ["-c", 'cat > "$1"', "seed", path], { ...root, input, signal });
       if (saved.exitCode !== 0) throw new Error(saved.stderr || "Could not prepare " + path);
     }
-    const workspace = { user: "root", cwd: "/workspace" };
+    // Unkernel appends download-on-first-use shims, which cannot work offline.
+    const env = { PATH: "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" };
+    const workspace = { user: "root", cwd: "/workspace", env };
     const ready = await vm.exec("/bin/sh", ["-ec", 'chmod +x /usr/local/bin/unt3os; . /etc/os-release; printf "%s · %s · %s" "$PRETTY_NAME" "$(uname -m)" "$(uname -r)"'], { ...workspace, signal });
     if (ready.exitCode !== 0) throw new Error(ready.stderr || "Could not initialise workspace");
     const combined = (request?: AbortSignal) => request ? AbortSignal.any([signal, request]) : signal;
@@ -73,7 +77,7 @@ export async function createGuest(image: Image, signal: AbortSignal, progress: (
       }),
       shell: (cols, rows) => vm.spawn(image === "ubuntu" ? "/bin/bash" : "/bin/sh", ["-i"], {
         ...workspace, cols, rows, signal,
-        env: { PS1: "\\[\\e[1;32m\\]\\w\\[\\e[0m\\] # ", TERM: "xterm-256color" },
+        env: { ...env, PS1: "\\[\\e[1;32m\\]\\w\\[\\e[0m\\] # ", TERM: "xterm-256color" },
       }),
     };
   } catch (error) {

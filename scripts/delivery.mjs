@@ -7,7 +7,6 @@ import { fileURLToPath } from "node:url";
 const IMAGE_ORIGIN_ENV = "UNT3OS_IMAGE_ORIGIN";
 const MANIFEST_PATH = [".cache", "ubuntu", "manifest.json"];
 const IMAGE_DIRECTORY = [".cache", "images"];
-export const PINNED_ALPINE = Object.freeze(pins.alpine);
 
 function sha256(bytes) {
   return createHash("sha256").update(bytes).digest("hex");
@@ -25,19 +24,6 @@ export function imageOrigin(raw = process.env[IMAGE_ORIGIN_ENV]) {
 
 function validDigest(value) {
   return typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
-}
-
-function validateAlpine(alpine) {
-  if (
-    !alpine ||
-    alpine.name !== PINNED_ALPINE.name ||
-    !validDigest(alpine.sha256) ||
-    !Number.isSafeInteger(alpine.size) ||
-    alpine.size <= 0
-  ) {
-    throw new Error("Invalid pinned Alpine image metadata");
-  }
-  return alpine;
 }
 
 function validateManifest(manifest) {
@@ -110,7 +96,7 @@ async function readRegularFile(path, label) {
   return readFile(path);
 }
 
-async function loadAssets(root, alpine, ubuntuSha256) {
+async function loadAssets(root, ubuntuSha256) {
   const manifestDirectory = await directoryAt(root, MANIFEST_PATH.slice(0, -1));
   const manifestBytes = await readRegularFile(
     join(manifestDirectory, MANIFEST_PATH.at(-1)),
@@ -148,12 +134,6 @@ async function loadAssets(root, alpine, ubuntuSha256) {
   if (imageHash.digest("hex") !== manifest.sha256) {
     throw new Error("Ubuntu image manifest digest does not match its chunks");
   }
-
-  const alpineBytes = await readRegularFile(join(imageDirectory, alpine.name), "Alpine image");
-  if (alpineBytes.byteLength !== alpine.size || sha256(alpineBytes) !== alpine.sha256) {
-    throw new Error("Pinned Alpine image failed size or SHA-256 verification");
-  }
-  assets.set(alpine.name, { bytes: alpineBytes, sha256: alpine.sha256, size: alpine.size });
 
   return { manifest, assets };
 }
@@ -222,15 +202,14 @@ async function deliveryHeaders(root, origin, assets) {
 export async function deliverAssets({
   root = process.cwd(),
   origin = imageOrigin(),
-  alpine = PINNED_ALPINE,
   ubuntuSha256 = pins.ubuntu.sha256,
 } = {}) {
   const normalizedOrigin = imageOrigin(origin);
   const projectRoot = resolve(root);
-  const { manifest, assets } = await loadAssets(projectRoot, validateAlpine(alpine), ubuntuSha256);
+  const { manifest, assets } = await loadAssets(projectRoot, ubuntuSha256);
   const remote = normalizedOrigin !== "";
   const destinationSegments = remote
-    ? [".cache", "r2", manifest.sha256, "runtime"]
+    ? [".cache", "r2", "ubuntu", manifest.sha256, "runtime"]
     : ["dist", "runtime"];
 
   const headers = await deliveryHeaders(projectRoot, normalizedOrigin, assets);

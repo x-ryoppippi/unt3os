@@ -54,12 +54,10 @@ const sections = [
     "The Ubuntu base and its installed packages retain their respective upstream licences. This notice does not enumerate package-level licence texts from that root filesystem."),
   section("Additional Ubuntu development packages",
     "Package, version, architecture, bytes, SHA-256, Ubuntu snapshot URL and archive name.\n\n" + devkit),
-  section("Alpine guest image",
-    "The optional Alpine guest image is distributed by the Unkernel project at https://github.com/pithings/unkernel/releases/tag/v0.3.0-261211-8c60aa6 and is verified by SHA-256 in scripts/assets.mjs. Alpine and its installed packages retain their respective upstream licences. This notice does not enumerate package-level licence texts from that image."),
   section("Project guest init adaptation",
     "scripts/ubuntu/kw-init adapts the Unkernel Debian guest init at https://github.com/pithings/unkernel/blob/v0.3.0-261211-8c60aa6/guest/distro/debian/rootfs/usr/local/sbin/kw-init. The upstream file identifies Copyright (C) 2026 Pooya Parsa and SPDX-License-Identifier: GPL-2.0-or-later. See the GPL-2.0 text above and the pinned source for its licence header."),
   section("Prototype distribution status",
-    "This repository is currently a private prototype. Before a public release, verify and include any required package-level notices for the Ubuntu and Alpine root filesystems, confirm all application source licences, and review the complete set of files served from the static output."),
+    "This repository is currently a private prototype. Before a public release, verify and include any required package-level notices for the Ubuntu root filesystem, confirm all application source licences, and review the complete set of files served from the static output."),
 ];
 const body = sections.join("\n");
 await mkdir(dirname(resolve(dist, "notices.txt")), { recursive: true });

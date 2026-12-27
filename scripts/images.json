@@ -1,11 +1,5 @@
 {
   "ubuntu": {
     "sha256": "9a8080528694da07e97d47b7a1cbfcdd07c2ea9a1e0ebce4bb57cfc9baf92665"
-  },
-  "alpine": {
-    "name": "alpine-562fe590.erofs",
-    "release": "v0.3.0-261211-8c60aa6",
-    "size": 4046848,
-    "sha256": "562fe5903b78ff621cb06ba89c16a07a62eb951fbbad3a2873975a09541c28bc"
   }
 }

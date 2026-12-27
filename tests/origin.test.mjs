@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { deliverAssets, imageOrigin, PINNED_ALPINE } from "../scripts/delivery.mjs";
+import { deliverAssets, imageOrigin } from "../scripts/delivery.mjs";
 
 const hash = bytes => createHash("sha256").update(bytes).digest("hex");
 async function fixture(t) {
@@ -22,12 +22,7 @@ async function fixture(t) {
   ]);
 
   const chunks = [Buffer.from("first ubuntu 123"), Buffer.from("second ubuntu123")];
-  const alpineBytes = Buffer.from("fixture alpine bytes");
-  const alpine = {
-    name: "alpine-562fe590.erofs",
-    sha256: hash(alpineBytes),
-    size: alpineBytes.byteLength,
-  };
+  const staleAlpine = { name: "alpine-562fe590.erofs", bytes: Buffer.from("stale alpine bytes") };
   const chunkManifest = chunks.map(bytes => ({ sha256: hash(bytes), size: bytes.byteLength }));
   const image = Buffer.concat(chunks);
   const manifest = {
@@ -40,7 +35,7 @@ async function fixture(t) {
     await writeFile(join(imageDirectory, chunkManifest[index].sha256 + ".bin"), bytes);
   }
   await writeFile(join(ubuntuDirectory, "manifest.json"), JSON.stringify(manifest));
-  await writeFile(join(imageDirectory, alpine.name), alpineBytes);
+  await writeFile(join(imageDirectory, staleAlpine.name), staleAlpine.bytes);
   await writeFile(join(distDirectory, "assets/app-abc.js"), "");
   const template = [
     "/*",
@@ -51,7 +46,7 @@ async function fixture(t) {
   await writeFile(join(root, "public/_headers"), template);
   await writeFile(join(distDirectory, "_headers"), template);
 
-  return { root, manifest, images: { alpine, ubuntuSha256: manifest.sha256 } };
+  return { root, manifest, staleAlpine, images: { ubuntuSha256: manifest.sha256 } };
 }
 
 test("normalises bare HTTPS origins and rejects credentials, paths, queries, and fragments", () => {
@@ -80,7 +75,7 @@ test("normalises bare HTTPS origins and rejects credentials, paths, queries, and
 });
 
 test("copies verified runtime assets into dist without distributing the manifest", async t => {
-  const { root, manifest, images } = await fixture(t);
+  const { root, manifest, staleAlpine, images } = await fixture(t);
 
   const result = await deliverAssets({ root, origin: "", ...images });
   const runtime = join(root, "dist/runtime");
@@ -88,8 +83,8 @@ test("copies verified runtime assets into dist without distributing the manifest
 
   assert.equal(result.mode, "local");
   assert.equal(result.imageSha256, manifest.sha256);
-  assert.equal(files.length, manifest.chunks.length + 1);
-  assert.ok(files.includes("alpine-562fe590.erofs"));
+  assert.deepEqual(files.toSorted(), manifest.chunks.map(chunk => chunk.sha256 + ".bin").toSorted());
+  assert.ok(!files.includes(staleAlpine.name));
   assert.ok(files.every(file => file !== "manifest.json" && file !== "ubuntu.json"));
   for (const chunk of manifest.chunks) {
     const bytes = await readFile(join(runtime, chunk.sha256 + ".bin"));
@@ -98,12 +93,25 @@ test("copies verified runtime assets into dist without distributing the manifest
   }
 });
 
+test("keeps a previous multi-image release intact when staging Ubuntu alone", async t => {
+  const { root, manifest, staleAlpine, images } = await fixture(t);
+  const old = join(root, ".cache/r2", manifest.sha256, "runtime");
+  await mkdir(old, { recursive: true });
+  await writeFile(join(old, staleAlpine.name), staleAlpine.bytes);
+
+  const result = await deliverAssets({ root, origin: "https://images.example.test", ...images });
+  assert.deepEqual((await readdir(result.runtimeDirectory)).toSorted(), manifest.chunks.map(chunk => chunk.sha256 + ".bin").toSorted());
+  for (const directory of [old, join(root, ".cache/images")]) {
+    assert.deepEqual(await readFile(join(directory, staleAlpine.name)), staleAlpine.bytes);
+  }
+});
+
 test("stages remote assets by image digest and rewrites only connect-src", async t => {
   const { root, manifest, images } = await fixture(t);
   const headersPath = join(root, "dist/_headers");
   const before = await readFile(headersPath, "utf8");
   const result = await deliverAssets({ root, origin: "https://images.example.test/", ...images });
-  const stagedDirectory = join(root, ".cache/r2", manifest.sha256, "runtime");
+  const stagedDirectory = join(root, ".cache/r2/ubuntu", manifest.sha256, "runtime");
   const after = await readFile(headersPath, "utf8");
 
   assert.equal(result.mode, "remote");
@@ -120,13 +128,13 @@ test("stages remote assets by image digest and rewrites only connect-src", async
 
 test("repeated staging produces the same cache rules and origin policy", async t => {
   for (const origin of ["", "https://images.example.test"]) {
-    const { root, images } = await fixture(t);
+    const { root, manifest, images } = await fixture(t);
     const path = join(root, "dist/_headers");
     await deliverAssets({ root, origin, ...images });
     const first = await readFile(path, "utf8");
     await deliverAssets({ root, origin, ...images });
     assert.equal(await readFile(path, "utf8"), first);
-    assert.equal(first.match(/^\/runtime\//gm)?.length ?? 0, origin ? 0 : 3);
+    assert.equal(first.match(/^\/runtime\//gm)?.length ?? 0, origin ? 0 : manifest.chunks.length);
     assert.equal(first.match(/^\/assets\//gm)?.length, 1);
   }
 });
@@ -160,7 +168,7 @@ test("rejects a corrupt source chunk before creating a runtime directory", async
 
 test("rejects unrecognised files in the remote staging directory", async t => {
   const { root, manifest, images } = await fixture(t);
-  const runtime = join(root, ".cache/r2", manifest.sha256, "runtime");
+  const runtime = join(root, ".cache/r2/ubuntu", manifest.sha256, "runtime");
   await mkdir(runtime, { recursive: true });
   await writeFile(join(runtime, "extra.bin"), "keep me");
 
@@ -172,17 +180,7 @@ test("rejects unrecognised files in the remote staging directory", async t => {
 });
 
 test("rejects a valid Ubuntu image from a different release before staging", async t => {
-  const { root, images } = await fixture(t);
-  await assert.rejects(deliverAssets({ root, origin: "", alpine: images.alpine }), /does not match the pinned image/);
+  const { root } = await fixture(t);
+  await assert.rejects(deliverAssets({ root, origin: "" }), /does not match the pinned image/);
   await assert.rejects(readdir(join(root, "dist/runtime")), { code: "ENOENT" });
-});
-
-test("requires the pinned Alpine digest and size", async t => {
-  const { root, images } = await fixture(t);
-  await writeFile(join(root, ".cache/images", PINNED_ALPINE.name), Buffer.alloc(PINNED_ALPINE.size, 1));
-
-  assert.equal(PINNED_ALPINE.sha256, "562fe5903b78ff621cb06ba89c16a07a62eb951fbbad3a2873975a09541c28bc");
-  assert.equal(PINNED_ALPINE.size, 4_046_848);
-  assert.notEqual(hash(Buffer.alloc(PINNED_ALPINE.size, 1)), PINNED_ALPINE.sha256);
-  await assert.rejects(deliverAssets({ root, origin: "", ubuntuSha256: images.ubuntuSha256 }), /Pinned Alpine image failed size or SHA-256 verification/);
 });

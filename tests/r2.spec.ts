@@ -20,7 +20,7 @@ test("boots Ubuntu from credential-free, cross-origin static objects", async ({ 
     expect(await request.headerValue("cookie")).toBeNull();
     expect(await request.headerValue("authorization")).toBeNull();
     await route.fulfill({
-      body: await readFile(join(".cache/r2", pathname)),
+      body: await readFile(join(".cache/r2/ubuntu", pathname)),
       contentType: "application/octet-stream",
       headers: { "access-control-allow-origin": "*" },
     });

@@ -1,10 +1,8 @@
 import { createHash } from "node:crypto";
 import { expect, test } from "@playwright/test";
+import manifest from "../.cache/ubuntu/manifest.json" with { type: "json" };
 
-const imagePath = "/runtime/alpine-562fe590.erofs";
-const imageBytes = 4_046_848;
-const imageSha256 =
-  "562fe5903b78ff621cb06ba89c16a07a62eb951fbbad3a2873975a09541c28bc";
+const chunk = manifest.chunks[0]!;
 
 test("serves the UI with Unkernel's required browser capabilities", async ({ request }) => {
   const response = await request.get("/");
@@ -37,13 +35,13 @@ test("serves the app shell for a directly opened and reloaded route", async ({ r
   expect(await guide.text()).toBe(await root.text());
 });
 
-test("serves the pinned Alpine guest image as a single static object", async ({ request }) => {
-  const full = await request.get(imagePath);
+test("serves an Ubuntu guest chunk as a static object", async ({ request }) => {
+  const full = await request.get("/runtime/" + chunk.sha256 + ".bin");
   expect(full.status()).toBe(200);
   expect(full.headers()["cache-control"]).toContain("immutable");
   const bytes = await full.body();
-  expect(bytes.byteLength).toBe(imageBytes);
-  expect(createHash("sha256").update(bytes).digest("hex")).toBe(imageSha256);
+  expect(bytes.byteLength).toBe(chunk.size);
+  expect(createHash("sha256").update(bytes).digest("hex")).toBe(chunk.sha256);
 });
 
 test("loads Unkernel's WebAssembly from the app origin", async ({ page }) => {

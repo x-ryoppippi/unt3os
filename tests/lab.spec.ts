@@ -1,7 +1,8 @@
 import { expect, test } from "@playwright/test";
-import { encodeRepro } from "../src/repro";
+import { decodeRepro, encodeRepro, parseRepro } from "../src/repro";
 import images from "../scripts/images.json" with { type: "json" };
 import { randomBytes } from "node:crypto";
+import { readFile } from "node:fs/promises";
 
 test("opens a failing example, compresses a script and input, and waits for consent in another tab", async ({ page, context }) => {
   await page.goto("/repro");
@@ -129,4 +130,24 @@ test("an exact copy of the bundled example opens with its failing report", async
   await page.goto(url);
   await expect(page.locator(".lab-result")).toContainText("Exit 1");
   await expect(page.frameLocator("iframe").locator("body")).toContainText("Check failed");
+});
+
+test("keeps an older image identity on export until explicitly updated", async ({ page }) => {
+  const original = { image: "0".repeat(64), script: "echo demo", input: "fixture" };
+  await page.goto("/repro" + await encodeRepro(original));
+  const notice = page.locator(".lab-notice");
+  await expect(notice).toContainText("different Ubuntu image");
+  const share = page.getByRole("button", { name: "Share repro" });
+  await share.click();
+  const link = page.getByLabel("Reproduction link");
+  expect(await decodeRepro(new URL(await link.inputValue()).hash)).toEqual(original);
+  const next = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download JSON" }).click();
+  const file = await next;
+  expect(parseRepro(await readFile(await file.path(), "utf8"))).toEqual(original);
+  await page.getByRole("button", { name: "Close sharing" }).click();
+  await page.getByRole("button", { name: "Use the current image for sharing" }).click();
+  await expect(notice).not.toContainText("different Ubuntu image");
+  await share.click();
+  expect((await decodeRepro(new URL(await link.inputValue()).hash)).image).toEqual(images.ubuntu.sha256);
 });

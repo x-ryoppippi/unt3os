@@ -31,7 +31,7 @@ export default function Lab() {
   let revision = 0;
 
   const busy = () => !!status();
-  const current = () => parseRepro(JSON.stringify({ version: 1, ...source(), image: ubuntu.sha256 }));
+  const current = () => parseRepro(JSON.stringify({ version: 1, ...source() }));
 
   async function execute(value: Repro) {
     if (job) return;
@@ -111,6 +111,11 @@ export default function Lab() {
     } catch {
       setError("Could not change the reload setting for this history entry.");
     }
+  }
+
+  function updateImage() {
+    setDirty(true);
+    setSource(value => value && { ...value, image: ubuntu.sha256 });
   }
 
   function edit(field: "script" | "input", text: string) {
@@ -218,7 +223,8 @@ export default function Lab() {
                 </label>
               </Show>
               <Show when={value().image !== ubuntu.sha256}>
-                <strong> This example used a different Ubuntu image. Results may differ.</strong>
+                <strong> This example used a different Ubuntu image. Runs here use the current version. Sharing preserves the original image reference.</strong>
+                <button class="lab-migrate" onClick={updateImage}>Use the current image for sharing</button>
               </Show>
             </div>
             <div class="lab-grid">

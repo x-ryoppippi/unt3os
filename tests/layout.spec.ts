@@ -75,6 +75,8 @@ test("a narrow screen keeps the file actions, editor and duplicate accessible", 
   await expect(page.getByRole("textbox", { name: "File contents" })).toBeVisible();
   await fits(page);
   await button(page, "Terminal").click();
+  const feedback = page.locator("footer").getByRole("status");
+  await expect(feedback).toBeEmpty();
   await button(page, "Save before reloading").click();
   await expect(page.getByRole("dialog")).toContainText("playground.unt3os");
   await expect(page.getByRole("dialog")).toContainText("never uploads");
@@ -82,7 +84,6 @@ test("a narrow screen keeps the file actions, editor and duplicate accessible", 
   const download = page.waitForEvent("download");
   await button(page, "Download snapshot").click();
   expect((await download).suggestedFilename()).toBe("playground.unt3os");
-  const feedback = page.locator("footer").getByRole("status");
   await expect(feedback).toContainText("Download started");
   await expect(feedback.getByText(/at \d{2}:\d{2}/)).toBeVisible();
   await fits(page);

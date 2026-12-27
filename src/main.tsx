@@ -10,9 +10,10 @@ const shell = createRoute({
   component: lazyRouteComponent(() => import("./Workbench"), "WorkbenchLayout"),
 });
 const index = createRoute({ getParentRoute: () => shell, path: "/" });
+const agent = createRoute({ getParentRoute: () => shell, path: "/agent" });
 const guide = createRoute({ getParentRoute: () => shell, path: "/guide", component: Guide });
 const repro = createRoute({ getParentRoute: () => root, path: "/repro", component: lazyRouteComponent(() => import("./Lab")) });
-const router = createRouter({ routeTree: root.addChildren([shell.addChildren([index, guide]), repro]) });
+const router = createRouter({ routeTree: root.addChildren([shell.addChildren([index, agent, guide]), repro]) });
 
 declare module "@tanstack/solid-router" {
   interface Register {

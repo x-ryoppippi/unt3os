@@ -4,7 +4,7 @@ import agent from "../.cache/agent/manifest.json" with { type: "json" };
 import opencode from "../.cache/opencode/manifest.json" with { type: "json" };
 import ubuntu from "../.cache/ubuntu/manifest.json" with { type: "json" };
 
-const localSources = ["connect-src 'self' blob:", "connect-src 'self' blob: http://127.0.0.1:11434/v1/chat/completions"];
+const localSources = "connect-src 'self' blob: http://127.0.0.1:11434/api/show http://127.0.0.1:11434/v1/chat/completions";
 
 test("serves the UI with Unkernel's required browser capabilities", async ({ request }) => {
   const response = await request.get("/");
@@ -19,22 +19,19 @@ test("serves the UI with Unkernel's required browser capabilities", async ({ req
   const csp = headers["content-security-policy"];
   expect(csp, "the deployed page should have a restrictive CSP").toBeTruthy();
   expect(csp).toContain("default-src 'self'");
-  expect(localSources).toContain(csp?.split(";").map(value => value.trim()).find(value => value.startsWith("connect-src ")));
+  expect(csp?.split(";").map(value => value.trim()).filter(value => value.startsWith("connect-src "))).toEqual([localSources]);
   expect(csp).toMatch(/(?:^|;)\s*worker-src\s+'self'\s+blob:(?:\s*;|$)/);
   expect(csp).toContain("frame-ancestors 'none'");
 });
 
 test("serves the app shell for a directly opened and reloaded route", async ({ request }) => {
-  const [root, guide] = await Promise.all([
-    request.get("/"),
-    request.get("/guide", {
-      headers: { accept: "text/html", "sec-fetch-mode": "navigate" },
-    }),
-  ]);
-
-  expect(guide.status()).toBe(200);
-  expect(guide.headers()["content-type"]).toContain("text/html");
-  expect(await guide.text()).toBe(await root.text());
+  const root = await request.get("/");
+  for (const path of ["/agent", "/guide", "/repro"]) {
+    const response = await request.get(path, { headers: { accept: "text/html", "sec-fetch-mode": "navigate" } });
+    expect(response.status()).toBe(200);
+    expect(response.headers()["content-type"]).toContain("text/html");
+    expect(await response.text()).toBe(await root.text());
+  }
 });
 
 for (const [name, manifest] of Object.entries({ ubuntu, agent, opencode })) {

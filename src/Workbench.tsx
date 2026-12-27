@@ -1,18 +1,22 @@
 import { createSignal, For, Show } from "solid-js";
 import { Link, Outlet } from "@tanstack/solid-router";
-import { ArrowDownToLine, ArrowUpRight, BookOpen, Box, Check, ChevronDown, Columns2, CopyPlus, Ellipsis, FlaskConical, FolderOpen, Plus, X } from "@lucide/solid";
+import { ArrowDownToLine, ArrowUpRight, BookOpen, Bot, Box, Check, ChevronDown, Columns2, CopyPlus, Ellipsis, FlaskConical, FolderOpen, Plus, X } from "@lucide/solid";
 import { imageName, type RestoredWorkspace } from "./guest";
 import { snapshotStem } from "./snapshot";
 import type { SnapshotIntent } from "./Snapshots";
 import { Compare } from "./Compare";
 import { Workspace } from "./Workspace";
+import { AgentWorkspace } from "./AgentWorkspace";
 
 interface Session {
   name: string;
   restored?: RestoredWorkspace;
+  agent?: boolean;
+  rewound?: boolean;
 }
 
-const first: Session = { name: "playground" };
+const first: Session = /^\/agent\/?$/.test(location.pathname)
+  ? { name: "agent-pc", agent: true } : { name: "playground" };
 const limit = 3;
 
 export function WorkbenchLayout() {
@@ -48,9 +52,13 @@ function Workbench() {
 
   function restart(session: Session) {
     if (!confirm("Restart “" + session.name + "”? This discards all files and starts a fresh Linux workspace.")) return;
-    const next = { name: session.name };
+    replace(session);
+  }
+
+  function replace(session: Session, restored?: RestoredWorkspace) {
+    const next = { name: session.name, agent: session.agent, restored, rewound: !!restored };
     setSessions(items => items.map(item => item === session ? next : item));
-    select(next);
+    if (session === active()) select(next);
   }
 
   const inUse = (candidate: string) => sessions().some(s => s.name === candidate);
@@ -78,7 +86,12 @@ function Workbench() {
       ? snapshotStem(source.name.replace(/\.unt3os$/i, ""))
       : active().name;
     setIntent(undefined);
-    open({ name: nextName(base, source === "duplicate"), restored });
+    open({ name: nextName(base, source === "duplicate"), restored, agent: restored.guest.profile === "agent" });
+  }
+
+  function addAgent() {
+    actions.hidePopover();
+    open({ name: nextName("agent-pc", false), agent: true });
   }
 
   function add() {
@@ -110,7 +123,7 @@ function Workbench() {
           <For each={sessions()}>{session =>
             <div class="menu-row">
               <button onClick={() => select(session)} aria-current={active() === session ? "true" : undefined}>
-                <Box /><span title={session.name}><bdi>{session.name}</bdi><small>{imageName}</small></span>
+                <Box /><span title={session.name}><bdi>{session.name}</bdi><small>{session.agent ? "Agent PC" : imageName}</small></span>
                 <Show when={active() === session}><Check /></Show>
               </button>
               <Show when={sessions().length > 1}>
@@ -122,6 +135,8 @@ function Workbench() {
           <Show when={full()}><p class="menu-hint">{limitHint()}</p></Show>
         </div>
         <div class="spacer" />
+        <button class="guide-link new-agent" aria-label="New Agent PC" title={limitHint() ?? "Start a dedicated Linux PC for OpenCode"}
+          disabled={full()} onClick={addAgent}><Bot />Agent PC</button>
         <a href="/repro" target="_blank" rel="noopener noreferrer" aria-label="Open repro lab" class="guide-link repro-link"><FlaskConical />Repro lab<ArrowUpRight /></a>
         <div class="header-rule" />
         <input ref={picker} type="file" hidden accept=".unt3os" disabled={full()} onChange={event => {
@@ -138,13 +153,17 @@ function Workbench() {
         </button>
         <button class="icon more" popovertarget="more-actions" aria-label="More actions" title="More actions"><Ellipsis /></button>
         <div ref={actions} id="more-actions" class="menu tools-menu" popover="auto">
+          <button class="compact-agent" disabled={full()} onClick={addAgent}><Bot />New Agent PC</button>
           <a class="compact-repro" href="/repro" target="_blank" rel="noopener noreferrer" aria-label="Open repro lab"
             onClick={() => actions.hidePopover()}><FlaskConical />Repro lab<ArrowUpRight /></a>
           <button onClick={() => { actions.hidePopover(); setComparison({}); }}><Columns2 />Compare shells</button>
           <Link to="/guide" aria-label="Guide" onClick={() => actions.hidePopover()}><BookOpen />Workspace guide</Link>
         </div>
       </header>
-      <For each={sessions()}>{session =>
+      <For each={sessions()}>{session => session.agent ?
+        <AgentWorkspace name={session.name} active={session === active()} restored={session.restored} rewound={session.rewound}
+          restart={() => restart(session)} replace={state => replace(session, state)}
+          snapshot={session === active() ? intent() : undefined} closeSnapshot={() => setIntent(undefined)} resume={resume} /> :
         <Workspace name={session.name} active={session === active()} restored={session.restored}
           restart={() => restart(session)} compare={script => setComparison({ script })}
           snapshot={session === active() ? intent() : undefined}

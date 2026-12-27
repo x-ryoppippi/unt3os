@@ -142,7 +142,7 @@ function rewriteConnectSrc(headers, origin) {
   const directives = headers.match(/\bconnect-src\b[^;\n]*;?/gi);
   const allowed = [
     "connect-src 'self' blob:;",
-    "connect-src 'self' blob: http://127.0.0.1:11434/v1/chat/completions;",
+    "connect-src 'self' blob: http://127.0.0.1:11434/api/show http://127.0.0.1:11434/v1/chat/completions;",
   ];
   if (directives?.length !== 1 || !allowed.includes(directives[0])) {
     throw new Error("Expected exactly one local connect-src policy");

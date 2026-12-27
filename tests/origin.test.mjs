@@ -224,7 +224,7 @@ test("the CLI requires all three pins and stages separate R2 prefixes while pres
   const script = join(root, "delivery.mjs");
   await copyFile(new URL("../scripts/delivery.mjs", import.meta.url), script);
   const origin = "https://images.example.test";
-  const endpoint = "http://127.0.0.1:11434/v1/chat/completions";
+  const endpoint = "http://127.0.0.1:11434/api/show http://127.0.0.1:11434/v1/chat/completions";
   const template = await readFile(join(root, "public/_headers"), "utf8");
   for (const directory of ["public", "dist"]) {
     await writeFile(join(root, directory, "_headers"), template.replace("blob:;", "blob: " + endpoint + ";"));

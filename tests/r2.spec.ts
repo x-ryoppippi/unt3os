@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { join } from "node:path";
 import { readFile } from "node:fs/promises";
 import agent from "../.cache/agent/manifest.json" with { type: "json" };
@@ -8,7 +8,7 @@ const origin = "https://images.example.test";
 
 test.skip(process.env.UNT3OS_IMAGE_ORIGIN !== origin, "Build with the fixture image origin first");
 
-test("boots Ubuntu from credential-free, cross-origin static objects", async ({ page }) => {
+async function boot(page: Page, path: string, disk: typeof ubuntu) {
   const seen: string[] = [];
   const objects = new Map<string, string>();
   for (const [name, image] of Object.entries({ ubuntu, agent })) {
@@ -32,13 +32,19 @@ test("boots Ubuntu from credential-free, cross-origin static objects", async ({ 
       headers: { "access-control-allow-origin": "*" },
     });
   });
-  const response = await page.goto("/");
+  const response = await page.goto(path);
   const csp = response?.headers()["content-security-policy"];
   const sources = csp?.split(";").map(value => value.trim()).find(value => value.startsWith("connect-src "));
-  expect([
-    "connect-src 'self' blob: " + origin,
-    "connect-src 'self' blob: http://127.0.0.1:11434/v1/chat/completions " + origin,
-  ]).toContain(sources);
+  expect(sources).toBe("connect-src 'self' blob: http://127.0.0.1:11434/api/show http://127.0.0.1:11434/v1/chat/completions " + origin);
   await expect(page.locator(".state")).toHaveText("Running", { timeout: 30_000 });
-  expect(new Set(seen)).toEqual(new Set([...objects.keys()].filter(path => path.startsWith("/" + ubuntu.sha256 + "/"))));
+  expect(new Set(seen)).toEqual(new Set([...objects.keys()].filter(key => key.startsWith("/" + disk.sha256 + "/"))));
+}
+
+test("boots Ubuntu from credential-free, cross-origin static objects", async ({ page }) => {
+  await boot(page, "/", ubuntu);
+});
+
+test("only requests the Agent PC disk for a fresh agent workspace", async ({ page }) => {
+  await boot(page, "/agent", agent);
+  await expect(page.getByRole("button", { name: "Try sample" })).toBeEnabled();
 });

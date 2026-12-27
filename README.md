@@ -110,6 +110,8 @@ These commands build locally and dry-run Wrangler. Review the image distribution
 
 ## Verify
 
+This project pins Solid 2 and `@tanstack/solid-router` 2.0.0-rc.12. The router depends on a development logger and a metadata library that still declare Solid 1 peer ranges. `pnpm peers check` reports this mismatch. The browser tests cover routing, the workbench and shared links. They do not exercise the logger or the metadata library.
+
 ```sh
 pnpm exec playwright install chromium
 pnpm test

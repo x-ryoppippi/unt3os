@@ -1,0 +1,38 @@
+#!/bin/bash
+
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+if [[ $$ -ne 1 ]]; then
+  echo "kw-init must be PID 1" >&2
+  exit 1
+fi
+
+/usr/lib/kw/rc
+/usr/lib/kw/welcome
+
+action=
+trap action=poweroff USR1
+trap action=reboot USR2
+trap action=halt TERM INT
+
+start_server() {
+  /usr/bin/kwbox tty serve </dev/null &
+  server_pid=$!
+}
+
+start_server
+while [[ -z "$action" ]]; do
+  wait "$server_pid" || true
+  server_pid=
+  [[ -n "$action" ]] || sleep 1
+  [[ -n "$action" ]] || start_server
+done
+
+trap - USR1 USR2 TERM INT
+/usr/lib/kw/shutdown
+
+case "$action" in
+  reboot) exec /run/kw-lower/bin/busybox reboot -f ;;
+  halt) exec /run/kw-lower/bin/busybox halt -f ;;
+  *) exec /run/kw-lower/bin/busybox poweroff -f ;;
+esac

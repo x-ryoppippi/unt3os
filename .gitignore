@@ -8,3 +8,4 @@ playwright-report/
 .env.*
 .dev.vars*
 .DS_Store
+.cache/

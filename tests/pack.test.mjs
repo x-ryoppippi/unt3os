@@ -1,0 +1,75 @@
+import { createHash } from "node:crypto";
+import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+import assert from "node:assert/strict";
+import { CHUNK_SIZE, packImage } from "../scripts/pack.mjs";
+
+const hash = (bytes) => createHash("sha256").update(bytes).digest("hex");
+
+async function sandbox(t) {
+  const root = await mkdtemp(join(tmpdir(), "unt3os-pack-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  return root;
+}
+
+test("packs a large image into verified fixed-size pieces and a manifest", async (t) => {
+  const root = await sandbox(t);
+  const input = join(root, "ubuntu.erofs");
+  const outputDir = join(root, "runtime");
+  const manifestPath = join(outputDir, "ubuntu.json");
+  const image = Buffer.alloc(CHUNK_SIZE * 2 + 137);
+  for (let index = 0; index < image.byteLength; index++) image[index] = (index * 31 + 17) % 251;
+  await writeFile(input, image);
+
+  const manifest = await packImage(input, { outputDir, manifestPath });
+  assert.deepEqual(manifest, {
+    sha256: hash(image),
+    size: image.byteLength,
+    chunkSize: CHUNK_SIZE,
+    chunks: [
+      { sha256: hash(image.subarray(0, CHUNK_SIZE)), size: CHUNK_SIZE },
+      { sha256: hash(image.subarray(CHUNK_SIZE, CHUNK_SIZE * 2)), size: CHUNK_SIZE },
+      { sha256: hash(image.subarray(CHUNK_SIZE * 2)), size: 137 },
+    ],
+  });
+  assert.deepEqual(JSON.parse(await readFile(manifestPath, "utf8")), manifest);
+
+  const restored = Buffer.concat(await Promise.all(manifest.chunks.map(({ sha256 }) => readFile(join(outputDir, `${sha256}.bin`)))));
+  assert.deepEqual(restored, image);
+  assert.equal(hash(restored), manifest.sha256);
+});
+
+test("deduplicates equal content-addressed chunks", async (t) => {
+  const root = await sandbox(t);
+  const input = join(root, "ubuntu.erofs");
+  const outputDir = join(root, "runtime");
+  const block = Buffer.alloc(CHUNK_SIZE, 42);
+  await writeFile(input, Buffer.concat([block, block]));
+
+  const manifest = await packImage(input, { outputDir });
+  assert.deepEqual(manifest.chunks[0], manifest.chunks[1]);
+  assert.equal(manifest.chunks.length, 2);
+});
+
+test("refuses an empty image", async (t) => {
+  const root = await sandbox(t);
+  const input = join(root, "empty.erofs");
+  await mkdir(join(root, "runtime"));
+  await writeFile(input, new Uint8Array());
+
+  await assert.rejects(packImage(input, { outputDir: join(root, "runtime") }), /non-empty regular file/);
+});
+
+test("refuses to trust an invalid generated chunk with a matching name", async (t) => {
+  const root = await sandbox(t);
+  const input = join(root, "ubuntu.erofs");
+  const outputDir = join(root, "runtime");
+  const image = Buffer.from("valid image bytes");
+  await writeFile(input, image);
+  const manifest = await packImage(input, { outputDir });
+
+  await writeFile(join(outputDir, `${manifest.chunks[0].sha256}.bin`), "corrupt cache");
+  await assert.rejects(packImage(input, { outputDir }), /Invalid cached Ubuntu image chunk/);
+});

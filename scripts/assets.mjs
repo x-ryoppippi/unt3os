@@ -7,7 +7,7 @@ const release = "v0.3.0-261211-8c60aa6";
 const url = `https://github.com/pithings/unkernel/releases/download/${release}/alpine.erofs`;
 const checksum = "562fe5903b78ff621cb06ba89c16a07a62eb951fbbad3a2873975a09541c28bc";
 const size = 4_046_848;
-const output = new URL(`../public/runtime/alpine-${checksum.slice(0, 8)}.erofs`, import.meta.url);
+const output = new URL(`../.cache/images/alpine-${checksum.slice(0, 8)}.erofs`, import.meta.url);
 const outputPath = fileURLToPath(output);
 const check = process.argv.includes("--check");
 

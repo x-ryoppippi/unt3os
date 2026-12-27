@@ -40,6 +40,7 @@ test("serves the app shell for a directly opened and reloaded route", async ({ r
 test("serves the pinned Alpine guest image as a single static object", async ({ request }) => {
   const full = await request.get(imagePath);
   expect(full.status()).toBe(200);
+  expect(full.headers()["cache-control"]).toContain("immutable");
   const bytes = await full.body();
   expect(bytes.byteLength).toBe(imageBytes);
   expect(createHash("sha256").update(bytes).digest("hex")).toBe(imageSha256);
@@ -57,4 +58,12 @@ test("loads Unkernel's WebAssembly from the app origin", async ({ page }) => {
   expect(new URL(response.url()).origin).toBe(new URL(page.url()).origin);
   expect(await response.headerValue("cross-origin-resource-policy")).toBe("same-origin");
   expect(await response.headerValue("content-type")).toContain("application/wasm");
+  expect(await response.headerValue("cache-control")).toContain("immutable");
+});
+
+test("never caches missing assets as immutable HTML", async ({ request }) => {
+  for (const path of ["/runtime/absent.bin", "/assets/absent.js"]) {
+    const result = await request.get(path);
+    expect(result.headers()["cache-control"] ?? "").not.toContain("immutable");
+  }
 });

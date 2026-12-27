@@ -223,6 +223,17 @@ export async function deliverAssets({ root = process.cwd(), origin = imageOrigin
 const invokedPath = process.argv[1] ? resolve(process.argv[1]) : "";
 if (invokedPath === fileURLToPath(import.meta.url)) {
   const result = await deliverAssets();
+  const dist = await directoryAt(process.cwd(), ["dist"]);
+  const headersPath = join(dist, "_headers");
+  const headers = await readRegularFile(headersPath, "Cloudflare headers file");
+  const filenames = (await readdir(join(dist, "assets"))).map(name => "assets/" + name);
+  if (result.mode === "local") filenames.push(...result.files.map(name => "runtime/" + name));
+  // A missing asset can resolve to the HTML shell, so wildcard cache rules would persist stale HTML.
+  const rules = filenames.sort().map(name => {
+    if (!/^(assets|runtime)\/[\w.-]+$/.test(name)) throw new Error("Unexpected asset path: " + name);
+    return "/" + name + "\n  Cache-Control: public, max-age=31536000, immutable\n";
+  });
+  await writeFile(headersPath, headers.toString("utf8") + "\n" + rules.join("\n"));
   process.stdout.write("Prepared " + result.files.length + " verified runtime assets for " + result.mode + " delivery\n");
   if (result.mode === "remote") {
     process.stdout.write(

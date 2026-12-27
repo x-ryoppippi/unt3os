@@ -18,9 +18,16 @@ export function Guide() {
         <button class="icon" aria-label="Close guide" onClick={close}><X /></button>
       </div>
       <p>t3os gives a coding agent its own Ubuntu PC. With unt3os, you can try that idea in a tab. The agent gets root inside a separate Linux guest. Your computer’s folders stay outside.</p>
-      <h3><Bot />Give OpenCode a project</h3>
+      <h3><Bot />Give T3 Code a copy</h3>
       <ol>
-        <li>Open <a href="/agent" target="_blank" rel="noopener noreferrer">Agent PC</a> and choose <strong>Try sample</strong>. In the terminal, run <code>cd project</code>, then <code>python3 test.py</code>. The basket total is wrong.</li>
+        <li>Open <a href="/agent" target="_blank" rel="noopener noreferrer">Agent PC</a> in T3 Code’s browser and choose <strong>Try sample</strong>. In another browser, choose <strong>Open in T3 Code</strong> to draft a task for a fresh PC.</li>
+        <li>For the current sample, choose <strong>Copy prompt</strong> and paste it into that tab’s T3 Code chat. Check the task and permissions before sending.</li>
+        <li>The agent tests a shopping basket, duplicates the running PC and fixes the copy. Use <strong>Review patch</strong> to inspect the change. The original still fails the same test.</li>
+      </ol>
+      <p>T3 Code runs outside the guest. Its agent may use other tools or send page content to its model. Use a trusted project and keep secrets out of the tab.</p>
+      <h3>Run OpenCode inside the guest</h3>
+      <ol>
+        <li>In a fresh Agent PC, choose <strong>OpenCode</strong> and <strong>Try sample</strong>. In the terminal, run <code>cd project</code>, then <code>python3 test.py</code>. The basket total is wrong.</li>
         <li>Enter a local model from <code>ollama list</code> that supports tools. Read the task and choose <strong>Run OpenCode</strong>. Check what the guest can send to Ollama before you approve.</li>
         <li>Run the test again. <strong>Review patch</strong> shows what changed. <strong>Duplicate</strong> keeps a working copy so you can switch back and <strong>Rewind</strong> the original, including its shell and running programs.</li>
       </ol>

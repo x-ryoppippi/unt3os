@@ -2,8 +2,17 @@
 set -euo pipefail
 
 export LC_ALL=C
+umask 022
 
-mkdir -p /out/rootfs
+mkdir -p /out/rootfs/etc /out/rootfs/usr/lib /out/rootfs/usr/local/sbin
+install -m 0755 /build/kw-init /out/rootfs/usr/local/sbin/kw-init
+printf 'ubuntu\n' > /out/rootfs/usr/lib/kw-distro
+printf '%s\n' "$1" > /out/rootfs/usr/lib/kw-image
+printf '127.0.0.1 localhost\n::1 localhost ip6-localhost ip6-loopback\n' > /out/rootfs/etc/hosts
+printf 'unt3os\n' > /out/rootfs/etc/hostname
+: > /out/rootfs/etc/resolv.conf
+: > /out/rootfs/etc/machine-id
+
 while IFS=$'\t' read -r package version architecture size expected_sha256 url filename; do
   test -n "$package"
   deb="/debs/$filename"

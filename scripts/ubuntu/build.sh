@@ -34,26 +34,13 @@ node "$repo_root/scripts/fetch-devkit.mjs"
 guest_digest=$(cat "$init" "$repo_root/scripts/devkit/packages.lock" | shasum -a 256 | awk '{print $1}')
 image_id="ubuntu-${distro_version}-${image_digest:0:16}${guest_digest:0:16}"
 uuid=$(printf '%s' "$image_id" | shasum -a 256 | awk '{print substr($1, 1, 8) "-" substr($1, 9, 4) "-" substr($1, 13, 4) "-" substr($1, 17, 4) "-" substr($1, 21, 12)}')
-printf 'ubuntu\n' > "$tmp/kw-distro"
-printf '%s\n' "$image_id" > "$tmp/kw-image"
 
 container_id=$(docker create --platform linux/arm64 --name "$container_name" "$image")
 docker run --rm --network none --platform linux/arm64 \
+  --volume "$repo_root/scripts/ubuntu:/build:ro" \
   --volume "$repo_root/scripts/devkit:/lock:ro" \
   --volume "$repo_root/.cache/devkit/debs:/debs:ro" \
-  "$image" /bin/bash /lock/extract.sh | docker cp - "$container_id:/"
-mkdir -p "$tmp/guest/etc"
-printf '127.0.0.1 localhost\n::1 localhost ip6-localhost ip6-loopback\n' > "$tmp/guest/etc/hosts"
-printf 'unt3os\n' > "$tmp/guest/etc/hostname"
-: > "$tmp/guest/etc/resolv.conf"
-: > "$tmp/guest/etc/machine-id"
-docker cp "$init" "$container_id:/usr/local/sbin/kw-init"
-docker cp "$tmp/kw-distro" "$container_id:/usr/lib/kw-distro"
-docker cp "$tmp/kw-image" "$container_id:/usr/lib/kw-image"
-docker cp "$tmp/guest/etc/hosts" "$container_id:/etc/hosts"
-docker cp "$tmp/guest/etc/hostname" "$container_id:/etc/hostname"
-docker cp "$tmp/guest/etc/resolv.conf" "$container_id:/etc/resolv.conf"
-docker cp "$tmp/guest/etc/machine-id" "$container_id:/etc/machine-id"
+  "$image" /bin/bash /build/overlay.sh "$image_id" | docker cp - "$container_id:/"
 docker export --output "$tmp/rootfs.tar" "$container_id"
 
 nix_store_path=$(nix build --no-link --print-out-paths github:NixOS/nixpkgs/23bf3288d87fd6d46b0f2ef6e7050b770839f5d6#erofs-utils^out)
@@ -74,12 +61,22 @@ cmp "$init" "$tmp/extracted/usr/local/sbin/kw-init"
 for bin in git rg jq python3; do
   [[ -x "$tmp/extracted/usr/bin/$bin" ]] || { printf 'Missing development tool %s\n' "$bin" >&2; exit 1; }
 done
-cmp "$tmp/guest/etc/hosts" "$tmp/extracted/etc/hosts"
-cmp "$tmp/guest/etc/hostname" "$tmp/extracted/etc/hostname"
+printf '127.0.0.1 localhost\n::1 localhost ip6-localhost ip6-loopback\n' | cmp - "$tmp/extracted/etc/hosts"
+printf 'unt3os\n' | cmp - "$tmp/extracted/etc/hostname"
 [[ ! -s "$tmp/extracted/etc/resolv.conf" && ! -s "$tmp/extracted/etc/machine-id" ]] || {
   printf 'Ubuntu guest contains non-empty host or network configuration\n' >&2
   exit 1
 }
+
+for file in usr/local/sbin/kw-init usr/lib/kw-distro usr/lib/kw-image etc/hosts etc/hostname etc/resolv.conf etc/machine-id; do
+  mode=0644
+  if [[ "$file" == usr/local/sbin/kw-init ]]; then mode=0755; fi
+  "$nix_store_path/bin/dump.erofs" --path="/$file" "$tmp/ubuntu.erofs" |
+    awk -v mode="$mode" '/^Uid:/ && $2 == 0 && $4 == 0 && substr($6, 1, 4) == mode { valid=1 } END { exit !valid }' || {
+    printf 'Unexpected owner or mode for %s\n' "$file" >&2
+    exit 1
+  }
+done
 
 mv -f "$tmp/ubuntu.erofs" "$output"
 printf 'Built %s\nimage %s\nsha256 ' "$output" "$image_id"

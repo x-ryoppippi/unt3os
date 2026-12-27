@@ -1,22 +1,33 @@
 const logo = [
-  "            ▄▄    ▄▄▄▄▄             ",
-  " ▄▄  ▄▄ ▄▄▄▄▄██▄▄     ██ ▄▄▄▄  ▄▄▄▄ ",
-  " ██  ████  ████    ▄██▀ ██  ████▄▄  ",
-  " ██  ████  ████       ████  ██  ▀██ ",
-  "  ▀▀▀▀▀▀▀  ▀▀ ▀▀▀ ▀▀▀▀▀  ▀▀▀▀ ▀▀▀▀  ",
+  "            ##    ####            ",
+  "            ##       ##           ",
+  "#  #  ###  ####    ###   ###  ####",
+  "#  #  #  #  ##       ## #   # ##  ",
+  "#  #  #  #  ##       ## #   #   ##",
+  " ###  #  #   ##   ####   ###  ####",
 ];
 
+function wordmark(cols: number) {
+  if (cols < 45) return ["\x1b[1;38;2;194;173;255munt3os\x1b[0m"];
+  const space = cols < 70 ? " " : "  ";
+  return logo.map((line, i) => {
+    const fill = "\x1b[48;2;" + (209 - i * 11) + ";" + (194 - i * 12) + ";255m";
+    return line.trimEnd().replace(/#+| +/g, run => {
+      const width = space.repeat(run.length);
+      return run[0] === "#" ? fill + width + "\x1b[0m" : width;
+    });
+  });
+}
+
 export function banner(system: string, cols: number) {
-  const title = cols < 40 ? ["unt3os"] : logo;
-  const lines = title.map((line, i) =>
-    "\x1b[38;2;" + (205 - i * 12) + ";" + (185 - i * 14) + ";255m" + line.trimEnd() + "\x1b[0m",
-  );
+  const accent = "\x1b[38;2;195;172;255m";
   return [
-    ...lines, "",
+    ...wordmark(cols), "",
     "\x1b[1m" + system + "\x1b[0m",
-    "\x1b[90mTemporary guest  ·  No host mounts  ·  Network off\x1b[0m",
+    "\x1b[38;2;151;158;177mTemporary guest  ·  No host mounts  ·  Network off\x1b[0m",
     "",
-    "Run \x1b[38;2;175;152;255munt3os guide\x1b[0m for commands or open a file to edit.",
+    "Try " + accent + "unt3os doctor\x1b[0m to check the guest tools.",
+    "Open " + accent + "Repro lab\x1b[0m to share a failing script.",
     "",
   ].join("\r\n") + "\r\n";
 }

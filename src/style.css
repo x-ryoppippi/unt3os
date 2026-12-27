@@ -45,7 +45,7 @@ code, pre, kbd { font: 13px var(--mono); }
 .menu-row small { display: block; color: var(--dim); font-size: 12px; margin-top: 2px; }
 .menu-row svg:last-child { color: var(--active); }
 .eyebrow { color: var(--dim); padding: 6px 9px; font-size: 12px; }
-.guide-link { color: #c7c9d2; font-size: 13px; padding: 9px; }
+.guide-link { white-space: nowrap; color: #c7c9d2; font-size: 13px; padding: 9px; }
 button.primary { background: #bca6ff; border: 1px solid #d9cefc66; color: #211b32; font-size: 13px; font-weight: 620; padding: 0 14px 0 11px; height: 35px; flex: none; }
 button.primary:not(:disabled):hover { background: #d0bfff; color: #160e29; }
 .workspace { display: grid; grid-template: minmax(0, 1fr) 32px / minmax(0, 1fr); flex: 1; min-height: 0; }
@@ -116,6 +116,7 @@ dialog::backdrop { background: #0008; backdrop-filter: blur(4px); }
 dialog h3 { font-size: 14px; margin-top: 20px; font-weight: 600; }
 dialog p, dialog li { font-size: 13.5px; line-height: 1.65; color: #bfc2cf; margin-top: 6px; }
 dialog ol { padding-left: 18px; }
+dialog a { color: var(--active); text-decoration: underline; }
 dialog code, dialog kbd { color: var(--active); }
 dialog label, legend { display: block; font-size: 13px; padding: 0; color: #dadbe3; }
 dialog input:not([type=radio]) { width: 100%; border-radius: 7px; border: 1px solid #41434c; padding: 10px 12px; margin: 6px 0; background: #121419; }
@@ -124,6 +125,10 @@ fieldset { border: none; padding: 0; margin: 12px 0; }
 input[type=radio] { margin: 0; accent-color: var(--active); }
 dialog .primary { margin-top: 16px; width: 100%; }
 .shade, .mobile { display: none; }
+@media (min-width: 761px) and (max-width: 865px) {
+  .app-header { gap: 10px; padding: 0 16px; }
+  .workbench .guide-link span { display: none; }
+}
 @media (max-width: 760px) {
   .app-header { height: 54px; padding: 0 12px; gap: 6px; }
   .brand { font-size: 18px; gap: 6px; }

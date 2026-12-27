@@ -1,6 +1,6 @@
 import { createSignal, For, Show, onSettled } from "solid-js";
 import { Link } from "@tanstack/solid-router";
-import { BookOpen, Box, Check, ChevronDown, Columns2, Plus, X } from "@lucide/solid";
+import { BookOpen, Box, Check, ChevronDown, Columns2, FlaskConical, Plus, X } from "@lucide/solid";
 import { images, type Image } from "./guest";
 import { Compare } from "./Compare";
 import { Workspace } from "./Workspace";
@@ -105,6 +105,7 @@ export function Workbench() {
           </Show>
         </div>
         <div class="spacer" />
+        <a href="/repro" target="_blank" rel="noopener noreferrer" aria-label="Open repro lab" title="Reproduce a bug in a new tab" class="guide-link repro-link"><FlaskConical /><span>Repro lab</span></a>
         <button class="guide-link" aria-label="Compare shells" title="Compare shells" onClick={() => setComparison({})}><Columns2 /><span>Compare</span></button>
         <Link class="guide-link" to="/guide" aria-label="Guide"><BookOpen /><span>Guide</span></Link>
         <button class="primary" aria-label="New workspace" onClick={add} disabled={sessions().length >= limit}

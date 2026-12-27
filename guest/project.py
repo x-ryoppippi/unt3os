@@ -1,6 +1,7 @@
 import io
 import os
 from pathlib import Path
+import re
 import shutil
 import stat
 import subprocess
@@ -26,6 +27,15 @@ SECRET = {
 def require(condition):
     if not condition:
         raise ValueError()
+
+
+def read_mounts():
+    # OverlayFS may report different devices for a directory and its regular files.
+    if sys.platform != "linux":
+        return os.path.ismount
+    with open("/proc/self/mountinfo", "rb") as table:
+        paths = {re.sub(rb"\\([0-7]{3})", lambda m: bytes([int(m[1], 8)]), row.split()[4]) for row in table}
+    return lambda path: os.fsencode(path) in paths
 
 
 class Manifest:
@@ -86,7 +96,8 @@ def stage(files, index=None):
 
 
 def baseline():
-    require(PROJECT.is_dir() and not PROJECT.is_symlink() and not os.path.ismount(PROJECT))
+    mounted = read_mounts()
+    require(PROJECT.is_dir() and not PROJECT.is_symlink() and not mounted(PROJECT))
     manifest = Manifest()
 
     def scan(folder):
@@ -94,7 +105,7 @@ def baseline():
             info = entry.lstat()
             directory = stat.S_ISDIR(info.st_mode)
             require(directory or (stat.S_ISREG(info.st_mode) and info.st_nlink == 1))
-            require(not os.path.ismount(entry))
+            require(not mounted(entry))
             manifest.add(entry.relative_to(PROJECT).as_posix(), directory, 0 if directory else info.st_size)
             if directory:
                 scan(entry)
@@ -172,7 +183,8 @@ def unpack():
 
 
 def patch():
-    require(PROJECT.is_dir() and not PROJECT.is_symlink() and not os.path.ismount(PROJECT))
+    mounted = read_mounts()
+    require(PROJECT.is_dir() and not PROJECT.is_symlink() and not mounted(PROJECT))
     metadata = PROJECT / ".git"
     require(metadata.is_dir() and not metadata.is_symlink())
     manifest = Manifest()
@@ -187,7 +199,7 @@ def patch():
             for part in name.split("/"):
                 path /= part
                 info = path.lstat()
-                require(not stat.S_ISLNK(info.st_mode) and not os.path.ismount(path))
+                require(not stat.S_ISLNK(info.st_mode) and not mounted(path))
         except (FileNotFoundError, NotADirectoryError):
             continue
         if stat.S_ISDIR(info.st_mode) and not name.endswith("/") and not (path / ".git").exists():

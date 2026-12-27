@@ -23,7 +23,7 @@ export default defineConfig({
     },
   ],
   define: { __IMAGE_ORIGIN__: JSON.stringify(imageOrigin()) },
-  server: { headers, host: "127.0.0.1" },
+  server: { headers, port: 5213, host: "127.0.0.1" },
   preview: { headers },
   build: {
     target: "esnext",

@@ -7,6 +7,7 @@
     "node": ">=24"
   },
   "scripts": {
+    "repro": "node scripts/repro.mjs",
     "image": "bash scripts/ubuntu/build.sh && node scripts/pack.mjs",
     "assets": "node scripts/assets.mjs && (test -f .cache/ubuntu/ubuntu.erofs || bash scripts/ubuntu/build.sh) && node scripts/pack.mjs",
     "dev": "pnpm assets && vite",

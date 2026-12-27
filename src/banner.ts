@@ -64,7 +64,8 @@ export function banner(system: string, cols: number, rows: number) {
       "", swatches(3),
     ];
     lines = computer.map((row, i) => paint(row.padEnd(38)) + (info[i] ?? ""));
-    lines.push("", rose + "Save machine" + reset + " stores your files and running processes in one " + rose + ".unt3os" + reset + " file.");
+    lines.push("", rose + "Save machine" + reset + " stores your files and running processes in one " + rose + ".unt3os" + reset + " file.",
+      "Run " + rose + "unt3os demo" + reset + " to compare a fix with the original.");
   } else if (cols >= 36 && rows >= 16) {
     const info = ["", title, os, "Linux " + kernel, arch + " · Bash", "Unkernel", "", swatches(2)];
     lines = mini.map((row, i) => paint(row.padEnd(18)) + (info[i] ?? ""));
@@ -73,5 +74,6 @@ export function banner(system: string, cols: number, rows: number) {
     lines = [title, cols >= system.length ? system : os, quiet + local + reset];
     if (rows >= 12) lines.push("", hint);
   }
+  if (cols < 78 && rows >= 17) lines.push("Run " + rose + "unt3os demo" + reset + " to try a fix.");
   return lines.join("\r\n") + "\r\n\r\n";
 }

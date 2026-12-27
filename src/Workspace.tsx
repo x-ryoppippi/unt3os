@@ -19,7 +19,7 @@ import { banner } from "./banner";
 const commands = [
   { label: "System info", command: "unt3os info", icon: Cpu },
   { label: "Health check", command: "unt3os doctor", icon: Activity },
-  { label: "Run demo", command: "sh hello.sh", icon: Play },
+  { label: "Print greeting", command: "sh hello.sh", icon: Play },
   { label: "Run tests", command: "sh check.sh", icon: CircleCheck },
 ];
 

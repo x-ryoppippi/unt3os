@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { copyFile, readFile } from "node:fs/promises";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { expect, test, type Page } from "@playwright/test";
 
@@ -61,6 +61,27 @@ test("reopens a downloaded machine after reload without reseeding it or running 
   await expect(page.getByRole("button", { name: "Switch workspace: playground", exact: true })).toHaveCount(0);
   await terminal(page, 'test ! -f /workspace/ran.txt && echo RESTORED_$count:$PWD:$(cat /etc/probe):$(cat /workspace/hello.sh)', "RESTORED_37:/tmp:before:changed");
   await expect(workspace(page).getByTitle("Guest output")).toHaveCount(0);
+});
+
+test("the snapshot demo resumes both answers from the same downloaded process", async ({ page }, testInfo) => {
+  await page.goto("/");
+  await running(page);
+  await terminal(page, "unt3os demo", "Use sort -V? [fix/keep]");
+  const terminalText = workspace(page).getByRole("region", { name: "Guest terminal" });
+  const pid = (await terminalText.innerText()).match(/Snapshot demo · PID (\d+)/)?.[1];
+  expect(pid).toBeTruthy();
+  const file = testInfo.outputPath("playground.unt3os");
+  await copyFile(await download(page), file);
+
+  for (const [number, answer, result, exit] of [[2, "fix", "PASS · v1.10", 0], [3, "keep", "FAIL · v1.9", 1]] as const) {
+    await choose(page, file);
+    await expect(snapshots(page)).toContainText("Only open files you trust");
+    await button(page, "Open workspace").click();
+    await expect(button(page, "Switch workspace: playground " + number)).toBeVisible({ timeout: 30_000 });
+    await running(page);
+    await terminal(page, answer, "PID " + pid + " · " + result);
+    await terminal(page, "echo STATUS_$?", "STATUS_" + exit);
+  }
 });
 
 test("copies a waiting process, keeps both terminals independent and restarts cleanly", async ({ page }) => {

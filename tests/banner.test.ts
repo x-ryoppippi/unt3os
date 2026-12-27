@@ -23,5 +23,6 @@ test("shows the actual system and explains machine downloads in a roomy terminal
   assert.match(text, /aarch64/);
   assert.match(text, /7\.3\.8\+/);
   assert.match(text, /Save machine/);
+  assert.match(text, /unt3os demo/);
   assert.match(text, /\.unt3os/);
 });

@@ -9,7 +9,7 @@ usage() {
     printf '%s\n' \
         'unt3os: tools for this guest workspace' \
         '' \
-        'Usage: unt3os info|doctor [--json]|guide'
+        'Usage: unt3os info|doctor [--json]|demo|guide'
 }
 
 os_id() {
@@ -202,6 +202,34 @@ doctor() {
     return "$doctor_status"
 }
 
+demo() {
+    set -- v1.8 v1.9 v1.10
+    latest=$(printf '%s\n' "$@" | sort | tail -n 1)
+    printf '\n\033[1;35mSnapshot demo · PID %s\033[0m\n' "$$"
+    printf 'Tags     %s\n' "$*"
+    printf 'Expected v1.10\nGot      %s  (sort)\n\n' "$latest"
+    printf '%s\n' \
+        'Choose Duplicate now.' \
+        'On mobile, open More actions.' \
+        'Type fix in the copy.' \
+        'Type keep in the original.' \
+        ''
+    while true; do
+        printf 'Use sort -V? [fix/keep] '
+        IFS= read -r answer || return 2
+        case "$answer" in
+            fix) latest=$(printf '%s\n' "$@" | sort -V | tail -n 1); break ;;
+            keep) break ;;
+        esac
+    done
+    if [ "$latest" = v1.10 ]; then
+        printf '\033[32mPID %s · PASS · %s\033[0m\n' "$$" "$latest"
+    else
+        printf '\033[31mPID %s · FAIL · %s\033[0m\n' "$$" "$latest"
+        return 1
+    fi
+}
+
 guide() {
     printf '%s\n' \
         'This is a Linux guest workspace in your browser.' \
@@ -209,6 +237,7 @@ guide() {
         'A compatible browser may provide optional WebMCP tools for the active workspace.' \
         '' \
         'Try these commands from /workspace:' \
+        '  unt3os demo' \
         '  unt3os info' \
         '  unt3os doctor' \
         '  unt3os doctor --json' \
@@ -231,6 +260,10 @@ case "${1:-}" in
             2) [ "$2" = --json ] || { usage >&2; exit 2; }; doctor true ;;
             *) usage >&2; exit 2 ;;
         esac
+        ;;
+    demo)
+        [ "$#" -eq 1 ] || { usage >&2; exit 2; }
+        demo
         ;;
     guide)
         [ "$#" -eq 1 ] || { usage >&2; exit 2; }

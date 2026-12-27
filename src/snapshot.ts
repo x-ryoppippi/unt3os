@@ -72,6 +72,10 @@ function parseHeader(bytes: Uint8Array) {
   return { metadata, memoryBytes, chunks, screen };
 }
 
+export function snapshotStem(name: string) {
+  return name.trim().replace(/[^\p{L}\p{N}._ -]+/gu, "-").replace(/^\.+/, "-") || "workspace";
+}
+
 export type Snapshot = { state: KernelSnapshot; screen: string };
 
 export async function snapshotFile({ state, screen }: Snapshot, signal?: AbortSignal) {

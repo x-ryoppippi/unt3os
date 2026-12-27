@@ -2,6 +2,7 @@ import { createSignal, For, Show } from "solid-js";
 import { Link, Outlet } from "@tanstack/solid-router";
 import { ArrowDownToLine, ArrowUpRight, BookOpen, Box, Check, ChevronDown, Columns2, CopyPlus, Ellipsis, FlaskConical, FolderOpen, Plus, X } from "@lucide/solid";
 import { imageName, type RestoredWorkspace } from "./guest";
+import { snapshotStem } from "./snapshot";
 import type { SnapshotIntent } from "./Snapshots";
 import { Compare } from "./Compare";
 import { Workspace } from "./Workspace";
@@ -63,6 +64,10 @@ function Workbench() {
   }
 
   function open(session: Session) {
+    if (full()) {
+      session.restored?.lifetime.abort();
+      return;
+    }
     setSessions(items => [...items, session]);
     select(session);
   }
@@ -70,10 +75,10 @@ function Workbench() {
   function resume(restored: RestoredWorkspace) {
     const source = intent();
     const base = source instanceof File
-      ? source.name.replace(/\.unt3os$/i, "").replace(/[^\p{L}\p{N}._ -]+/gu, "-").trim()
+      ? snapshotStem(source.name.replace(/\.unt3os$/i, ""))
       : active().name;
     setIntent(undefined);
-    open({ name: nextName(base || "workspace", source === "duplicate"), restored });
+    open({ name: nextName(base, source === "duplicate"), restored });
   }
 
   function add() {
@@ -86,7 +91,7 @@ function Workbench() {
   }
 
   function create() {
-    if (!name().trim() || inUse(name().trim()) || full()) return;
+    if (!name().trim() || inUse(name().trim())) return;
     open({ name: name().trim() });
     dialog.close();
   }

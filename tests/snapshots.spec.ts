@@ -1,4 +1,4 @@
-import { copyFile, readFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { expect, test, type Page } from "@playwright/test";
 
@@ -25,16 +25,17 @@ async function terminal(page: Page, command: string, expected: string) {
   await expect(screen).toContainText(expected);
 }
 
-async function download(page: Page) {
+async function download(page: Page, name = "playground") {
   await button(page, "Save machine").click();
   await expect(snapshots(page)).toContainText("unencrypted");
   const pending = page.waitForEvent("download");
   await snapshots(page).getByRole("button", { name: "Download snapshot" }).click();
   const file = await pending;
-  expect(file.suggestedFilename()).toMatch(/\.unt3os$/);
+  expect(file.suggestedFilename()).toBe(name + ".unt3os");
   await expect(snapshots(page)).toBeHidden();
   await expect(workspace(page).locator("footer")).toContainText("Download started");
-  const path = await file.path();
+  const path = test.info().outputPath(file.suggestedFilename());
+  await file.saveAs(path);
   const data = await readFile(path);
   expect(data.byteLength).toBeLessThan(12 * 1024 * 1024);
   expect(data.subarray(0, 2)).toEqual(Buffer.from([0x1f, 0x8b]));
@@ -63,15 +64,14 @@ test("reopens a downloaded machine after reload without reseeding it or running 
   await expect(workspace(page).getByTitle("Guest output")).toHaveCount(0);
 });
 
-test("the snapshot demo resumes both answers from the same downloaded process", async ({ page }, testInfo) => {
+test("the snapshot demo resumes both answers from the same downloaded process", async ({ page }) => {
   await page.goto("/");
   await running(page);
   await terminal(page, "unt3os demo", "Use sort -V? [fix/keep]");
   const terminalText = workspace(page).getByRole("region", { name: "Guest terminal" });
   const pid = (await terminalText.innerText()).match(/Snapshot demo · PID (\d+)/)?.[1];
   expect(pid).toBeTruthy();
-  const file = testInfo.outputPath("playground.unt3os");
-  await copyFile(await download(page), file);
+  const file = await download(page);
 
   for (const [number, answer, result, exit] of [[2, "fix", "PASS · v1.10", 0], [3, "keep", "FAIL · v1.9", 1]] as const) {
     await choose(page, file);
@@ -81,6 +81,31 @@ test("the snapshot demo resumes both answers from the same downloaded process", 
     await running(page);
     await terminal(page, answer, "PID " + pid + " · " + result);
     await terminal(page, "echo STATUS_$?", "STATUS_" + exit);
+  }
+});
+
+test("preserves spaces and dots through download and open", async ({ page }) => {
+  await page.goto("/");
+  await running(page);
+  await button(page, "Duplicate workspace").click();
+  await expect(button(page, "Switch workspace: playground copy")).toBeVisible();
+  await running(page);
+  const copy = await download(page, "playground copy");
+  await button(page, "Switch workspace: playground copy").click();
+  await button(page, "New workspace").click();
+  await page.getByLabel("Name", { exact: true }).fill("release.1");
+  await button(page, "Create workspace").click();
+  await expect(button(page, "Switch workspace: release.1")).toBeVisible();
+  await running(page);
+  const release = await download(page, "release.1");
+
+  await page.reload();
+  await running(page);
+  for (const [path, name] of [[copy, "playground copy"], [release, "release.1"]] as const) {
+    await choose(page, path);
+    await button(page, "Open workspace").click();
+    await expect(button(page, "Switch workspace: " + name)).toBeVisible();
+    await running(page);
   }
 });
 

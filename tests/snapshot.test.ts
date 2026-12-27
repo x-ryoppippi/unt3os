@@ -2,7 +2,14 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { gzipSync, gunzipSync } from "node:zlib";
 import pins from "../scripts/images.json" with { type: "json" };
-import { openSnapshot, snapshotFile } from "../src/snapshot.ts";
+import { openSnapshot, snapshotFile, snapshotStem } from "../src/snapshot.ts";
+
+test("snapshot stems keep safe punctuation without hidden paths or direction controls", () => {
+  assert.equal(snapshotStem("  実験 2.1  "), "実験 2.1");
+  assert.equal(snapshotStem(".hidden/name"), "-hidden-name");
+  assert.equal(snapshotStem("release\u202Eold"), "release-old");
+  assert.equal(snapshotStem(" "), "workspace");
+});
 
 const header = {
   version: 1, cpus: 1, memory64: false, memoryBytes: 512 * 1024 * 1024, fingerprint: "fixture",

@@ -2,7 +2,7 @@ import { createSignal, onSettled, Show, untrack } from "solid-js";
 import { ArrowDownToLine, CopyPlus, FileBox, LoaderCircle, ShieldAlert, X } from "@lucide/solid";
 import { downloadFile } from "./download";
 import { createGuest, type Guest, type RestoredWorkspace } from "./guest";
-import { openSnapshot, snapshotFile } from "./snapshot";
+import { openSnapshot, snapshotFile, snapshotStem } from "./snapshot";
 import "./snapshots.css";
 
 export type SnapshotIntent = "save" | "duplicate" | File;
@@ -26,7 +26,7 @@ export function Snapshots(props: {
   let job: AbortController | undefined;
   const intent = untrack(() => props.actions.intent);
   const file = typeof intent === "string" ? undefined : intent;
-  const filename = file?.name ?? props.name.replace(/[^\p{L}\p{N}_-]+/gu, "-") + ".unt3os";
+  const filename = file?.name ?? snapshotStem(props.name) + ".unt3os";
   const [activity, setActivity] = createSignal("");
   const [error, setError] = createSignal("");
   const blocked = () => {

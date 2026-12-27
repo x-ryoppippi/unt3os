@@ -96,6 +96,8 @@ The default link points to the local development server. Use the HTTPS origin of
 
 ## Workbench and agents
 
+Repro lab, Compare shells and the workspace file editor use [Pierre Highlights](https://diffs.com/highlights) to colour code in the native text area. The browser loads the bundled lexers on demand, with no external highlighting service. Shell, Python, JSON, Markdown, HTML, CSS, JavaScript, TypeScript and diff files are supported. Unrecognised files, large or dense scripts and browsers without native text ranges keep plain text editing. Highlighting does not run the code. Review a shared script and its input before choosing **Run in Ubuntu**.
+
 Each guest requests 512 MiB of memory. If the browser cannot allocate it, Unkernel can start with 384, 256, 192, 128, 96 or 64 MiB. Restoring a snapshot needs the original allocation. Start with `unt3os doctor --json` to check tools and permissions. Change `hello.sh`, save it and choose **Run tests**. The test reads the saved guest file. **View report** runs `sh report.sh` on demand and displays its HTML. The editor can also preview a standalone `.html` file. Choose the workspace name to switch, close or create a workspace. Up to three workspaces can stay open. **Compare shells** uses two additional short-lived guests.
 
 [WebMCP](https://developer.chrome.com/docs/ai/webmcp/updates) is optional and experimental. In a compatible browser, **Agent tools → Enable tools** registers four tools for the active workspace. The page exposes no HTTP MCP endpoint and does not start a model. A compatible browser agent is needed to use the bridge.

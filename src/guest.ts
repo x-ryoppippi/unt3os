@@ -1,3 +1,4 @@
+import { guestOperations } from "./guestOperations";
 import { memoryMiB, memoryFallbackMiB } from "./snapshot";
 import { loadDisk } from "./images";
 import kernelUrl from "unkernel/unkernel.wasm?url";
@@ -91,30 +92,28 @@ export async function createGuest(
       system = imageName + " · aarch64";
     }
 
-    const pending = new Set<Promise<unknown>>();
-    function track<T>(command: Promise<T>) {
-      pending.add(command);
-      return command.finally(() => pending.delete(command));
-    }
+    const { command, capture } = guestOperations();
     const combined = (request?: AbortSignal) => request ? AbortSignal.any([signal, request]) : signal;
     return {
       system,
       async snapshot(request) {
-        const capture = combined(request);
-        await Promise.allSettled(pending);
-        capture.throwIfAborted();
-        const state = await vm.snapshot({ dropCaches: true });
-        capture.throwIfAborted();
-        if (state.ttys?.length !== 1) throw new Error("Expected a running terminal");
-        return state;
+        const active = combined(request);
+        active.throwIfAborted();
+        return capture(async () => {
+          active.throwIfAborted();
+          const state = await vm.snapshot({ dropCaches: true });
+          active.throwIfAborted();
+          if (state.ttys?.length !== 1) throw new Error("Expected a running terminal");
+          return state;
+        });
       },
-      execBytes: (file, args = [], options) => track(vm.exec(file, args, {
+      execBytes: (file, args = [], options) => command(() => vm.exec(file, args, {
         ...workspace, maxBuffer: 128 * 1024, ...options, signal: combined(options?.signal), encoding: "buffer",
       })),
-      exec: (file, args = [], options) => track(vm.exec(file, args, {
+      exec: (file, args = [], options) => command(() => vm.exec(file, args, {
         ...workspace, maxBuffer: 128 * 1024, ...options, signal: combined(options?.signal), encoding: "utf8",
       })),
-      async shell(cols, rows) {
+      shell: (cols, rows) => command(async () => {
         if (attached) {
           const terminal = attached;
           attached = undefined;
@@ -125,7 +124,7 @@ export async function createGuest(
           ...workspace, cols, rows, signal, detachable: true,
           env: { ...env, PS1: "\\[\\e[1;32m\\]\\w\\[\\e[0m\\] # ", TERM: "xterm-256color" },
         });
-      },
+      }),
     };
   } catch (error) {
     signal.removeEventListener("abort", stop);

@@ -1,7 +1,8 @@
 import { createSignal, For, Show, onSettled } from "solid-js";
 import { Link } from "@tanstack/solid-router";
-import { BookOpen, Box, Check, ChevronDown, Plus, X } from "@lucide/solid";
+import { BookOpen, Box, Check, ChevronDown, Columns2, Plus, X } from "@lucide/solid";
 import { images, type Image } from "./guest";
+import { Compare } from "./Compare";
 import { Workspace } from "./Workspace";
 
 interface Session {
@@ -18,6 +19,7 @@ export function Workbench() {
   const [name, setName] = createSignal("");
   const [image, setImage] = createSignal<Image>(first.image);
   const [menu, setMenu] = createSignal(false);
+  const [comparison, setComparison] = createSignal<{ script?: string }>();
   let dialog!: HTMLDialogElement;
   let selector!: HTMLDivElement;
   let input!: HTMLInputElement;
@@ -103,6 +105,7 @@ export function Workbench() {
           </Show>
         </div>
         <div class="spacer" />
+        <button class="guide-link" aria-label="Compare shells" title="Compare shells" onClick={() => setComparison({})}><Columns2 /><span>Compare</span></button>
         <Link class="guide-link" to="/guide" aria-label="Guide"><BookOpen /><span>Guide</span></Link>
         <button class="primary" aria-label="New workspace" onClick={add} disabled={sessions().length >= limit}
           title={sessions().length >= limit ? "Close a workspace to make room" : "New workspace"}>
@@ -110,8 +113,11 @@ export function Workbench() {
         </button>
       </header>
       <For each={sessions()}>{session =>
-        <Workspace name={session.name} image={session.image} active={session === active()} restart={() => restart(session)} />
+        <Workspace name={session.name} image={session.image} active={session === active()} restart={() => restart(session)} compare={script => setComparison({ script })} />
       }</For>
+      <Show when={comparison()}>{initial =>
+        <Compare initial={initial().script} close={() => setComparison(undefined)} />
+      }</Show>
       <dialog ref={dialog} aria-labelledby="new-workspace">
         <form onSubmit={e => { e.preventDefault(); create(); }}>
           <div class="dialog-heading">

@@ -2,7 +2,7 @@ import { createEffect, createSignal, For, onSettled, Show } from "solid-js";
 import type { Terminal as XTerm } from "@xterm/xterm";
 import type { Pty } from "unkernel/web";
 import {
-  Activity, ArrowDownToLine, CircleCheck, CircleX, Cpu, Eraser, FilePlus2,
+  Activity, ArrowDownToLine, CircleCheck, CircleX, Columns2, Cpu, Eraser, FilePlus2,
   FileText, FolderOpen, HardDrive, LoaderCircle, Maximize2, Minimize2, PanelLeft,
   Play, RefreshCw, RotateCcw, Save, SquareTerminal, WifiOff, X, Zap,
 } from "@lucide/solid";
@@ -23,7 +23,7 @@ type Document = { name: string; saved: string; text: string };
 type Result = { command: string; output: string; passed?: boolean };
 const message = (error: unknown) => error instanceof Error ? error.message : String(error);
 
-export function Workspace(props: { name: string; image: Image; active: boolean; restart: () => void }) {
+export function Workspace(props: { name: string; image: Image; active: boolean; restart: () => void; compare: (script: string) => void }) {
   const lifetime = new AbortController();
   let terminal: XTerm;
   let guest: Guest | undefined;
@@ -249,6 +249,7 @@ export function Workspace(props: { name: string; image: Image; active: boolean; 
           <div class="spacer" />
           <Show when={!editing()} fallback={
             <>
+              <Show when={doc()?.name.endsWith(".sh")}><button class="icon" aria-label="Compare this script" title="Compare this script in two fresh guests" onClick={() => props.compare(editor.value)}><Columns2 /></button></Show>
               <button class="icon" aria-label="Download file" title="Download file" onClick={download}><ArrowDownToLine /></button>
               <button class="save" disabled={!changed() || busy()} onClick={() => void save()}><Save />Save</button>
             </>
@@ -273,7 +274,7 @@ export function Workspace(props: { name: string; image: Image; active: boolean; 
           <Show when={status() === "Exited"}><button class="reopen" onClick={() => void shell()}>Open another shell</button></Show>
         </div>
         <Show when={editing() && doc()}>{current =>
-          <textarea ref={editor} aria-label="File contents" class="editor" spellcheck={false} value={current().text}
+          <textarea ref={editor} aria-label="File contents" class="editor" readonly={busy()} spellcheck={false} value={current().text}
             onInput={e => { const text = e.currentTarget.value; setDoc(file => file && { ...file, text }); }} />
         }</Show>
         <Show when={result()}>{task =>

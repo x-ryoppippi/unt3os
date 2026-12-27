@@ -52,34 +52,33 @@ export function T3Brief(props: { ready: boolean; sample: boolean }) {
 
 export function GuestCommand(props: {
   enabled: boolean;
-  sample: boolean;
+  script: string;
+  edit: (value: string) => void;
   canRewind: boolean;
   command: (script: string) => void;
   result?: CommandResult;
 }) {
   const id = createUniqueId();
-  const [draft, setDraft] = createSignal<string>();
-  const script = () => draft() ?? (props.sample ? "python3 test.py" : "");
-  const ready = () => props.enabled && validCommand(script());
+  const ready = () => props.enabled && validCommand(props.script);
   return (
     <div class="desk-commands">
       <div class="desk-command-label">
         <label for={id}>Guest command</label>
         <span>Fresh Bash in <code>/workspace/project</code></span>
       </div>
-      <textarea id={id} value={script()} onInput={event => setDraft(event.currentTarget.value)}
+      <textarea id={id} value={props.script} onInput={event => props.edit(event.currentTarget.value)}
         spellcheck={false} autocapitalize="off" autocomplete="off" rows="2" placeholder="Enter a command for this PC" />
       <div class="desk-command-run">
-        <button class="primary" disabled={!ready()} onClick={() => { if (ready()) props.command(script()); }}><Play />Run in guest</button>
-        <span class="desk-hint">{script().length > maxCommand ? "Use at most 8,192 characters."
-          : script().trim() && !validCommand(script()) ? "Remove invisible characters."
+        <button class="primary" disabled={!ready()} onClick={() => { if (ready()) props.command(props.script); }}><Play />Run in guest</button>
+        <span class="desk-hint">{props.script.length > maxCommand ? "Use at most 8,192 characters."
+          : props.script.trim() && !validCommand(props.script) ? "Remove invisible characters."
           : props.canRewind ? "Rewind returns to the saved checkpoint." : "Saves a checkpoint before the first command."}</span>
       </div>
       <div role="log" aria-label="Command output" aria-live="polite">
         <Show when={props.result}>{result =>
           <div class={["desk-output", { success: result().success }]}>
             <strong>{result().status}</strong>
-            <Show when={script() !== result().script}><pre class="desk-previous">$ {result().script}</pre></Show>
+            <Show when={props.script !== result().script}><pre class="desk-previous">$ {result().script}</pre></Show>
             <Show when={result().stdout}><pre>{result().stdout}</pre></Show>
             <Show when={result().stderr}><pre>{result().stderr}</pre></Show>
           </div>

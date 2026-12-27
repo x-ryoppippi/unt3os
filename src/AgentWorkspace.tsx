@@ -139,10 +139,11 @@ export function AgentWorkspace(props: {
     step("Checkpoint saved. You can rewind this PC after the run.");
   }
 
-  const canRun = () => project() && !task && idle() && status() === "Running" && patch() === undefined;
+  const canRun = () => project() && !task && idle() && status() === "Running";
 
   async function command(script: string) {
-    if (!guest || mode() !== "T3 Code" || !canRun()) return;
+    if (!guest || mode() !== "T3 Code" || !canRun() || patch() !== undefined) return;
+    let started = false;
     task = new AbortController();
     const active = AbortSignal.any([signal, task.signal]);
     setRunning(true);
@@ -150,12 +151,15 @@ export function AgentWorkspace(props: {
     setResult(undefined);
     try {
       if (!checkpoint()) await saveCheckpoint(guest, active);
+      active.throwIfAborted();
+      started = true;
       setBusy("Running guest command…");
       const output = await runCommand(guest, script, active);
       active.throwIfAborted();
       setResult(output);
     } catch (e) {
-      if (active.aborted) setError("Command stopped. Check partial changes or rewind.");
+      if (active.aborted) setError(started ? "Command interrupted. Check running jobs and partial changes or rewind."
+        : "Stopped before running the command.");
       else fail(e);
     } finally {
       task.abort();
@@ -173,6 +177,7 @@ export function AgentWorkspace(props: {
     setRunning(true);
     setError("");
     setEvents([]);
+    setPatch(undefined);
     setResult(undefined);
     try {
       setBusy("Checking local model…");
@@ -256,7 +261,7 @@ export function AgentWorkspace(props: {
         reopen={() => void openShell()} restart={props.restart} project={project()}
         sample={() => bring()} importZip={file => bring(file)}
         busy={busy()} running={running()} error={error()} events={events()}
-        mode={mode()} changeMode={next => { if (idle() && !patch()) setMode(next); }}
+        mode={mode()} changeMode={next => { if (idle() && patch() === undefined) setMode(next); }}
         command={script => void command(script)} result={result()}
         run={(model, prompt) => void run(model, prompt)} cancel={() => task?.abort()}
         canRewind={!!checkpoint()} rewind={rewind} inspect={inspect} patch={patch()?.preview}

@@ -108,3 +108,47 @@ test("the narrow T3 Code flow keeps the prompt, commands and result reachable", 
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
   expect(unexpected).toEqual([]);
 });
+
+test("a command survives a workflow switch and a stdin reader cannot swallow the next command", async ({ page }) => {
+  const unexpected = await boot(page);
+  const script = "read -r line\nfalse\n";
+  await command(page).fill(script);
+  await button(page, "OpenCode").click();
+  await button(page, "T3 Code").click();
+  await expect(command(page)).toHaveValue(script);
+  await button(page, "Run in guest").click();
+  await expect(output(page)).toContainText("Exit 1", slow);
+  await run(page, "cat <<'END'\nMIXED-case\nEND\nprintf done", /MIXED-case\s*done/);
+  expect(unexpected).toEqual([]);
+});
+
+test("cancelling the initial checkpoint leaves the command unstarted", async ({ page }) => {
+  const unexpected = await boot(page);
+  await command(page).fill("touch forbidden");
+  await page.evaluate(() => {
+    const ready = Promise.withResolvers<void>();
+    window.addEventListener("release-deflate", () => ready.resolve(), { once: true });
+    const Original = CompressionStream;
+    window.CompressionStream = class extends Original {
+      constructor(format: CompressionFormat) {
+        super(format);
+        document.documentElement.dataset.deflating = "yes";
+        const input = new TransformStream<BufferSource, BufferSource>({
+          async transform(chunk, controller) { await ready.promise; controller.enqueue(chunk); },
+        });
+        void input.readable.pipeTo(this.writable).catch(() => {});
+        Object.defineProperty(this, "writable", { value: input.writable });
+        window.CompressionStream = Original;
+      }
+    };
+  });
+  await button(page, "Run in guest").click();
+  await expect(page.locator("html")).toHaveAttribute("data-deflating", "yes", slow);
+  await button(page, "Stop").click();
+  await page.evaluate(() => window.dispatchEvent(new Event("release-deflate")));
+  await expect(page.getByRole("alert")).toBeVisible();
+  expect(await page.getByRole("alert").textContent()).toContain("Stopped before running the command.");
+  await expect(button(page, "Rewind")).toBeDisabled();
+  await run(page, "test ! -e forbidden && echo clean", /Exit 0\s*clean/);
+  expect(unexpected).toEqual([]);
+});

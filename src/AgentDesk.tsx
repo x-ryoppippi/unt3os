@@ -108,6 +108,7 @@ export function AgentDesk(props: AgentDeskProps) {
   const [expanded, setExpanded] = createSignal(false);
   const [model, setModel] = createSignal("");
   const [draft, setDraft] = createSignal<string>();
+  const [script, setScript] = createSignal<string>();
   const [elapsed, setElapsed] = createSignal(0);
 
   const t3 = () => props.mode === "T3 Code";
@@ -152,7 +153,6 @@ export function AgentDesk(props: AgentDeskProps) {
   function allow() {
     consent.close();
     if (t3() || blocked()) return;
-    if (reviewing()) props.hidePatch();
     setExpanded(false);
     setView("activity");
     props.run(model().trim(), task().trim());
@@ -314,7 +314,8 @@ export function AgentDesk(props: AgentDeskProps) {
                     <p>Try the basket or import a ZIP. Duplicate the running PC, let your agent fix the copy and keep the patch.</p>
                   </div>
                 }>
-                  <GuestCommand enabled={idle() && props.status === "Running"} sample={props.project === "sample"}
+                  <GuestCommand enabled={idle() && props.status === "Running"}
+                    script={script() ?? (props.project === "sample" ? "python3 test.py" : "")} edit={setScript}
                     canRewind={props.canRewind} command={props.command} result={props.result} />
                 </Show>
               </Show>

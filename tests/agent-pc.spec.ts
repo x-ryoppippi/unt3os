@@ -62,6 +62,8 @@ test("consent can be cancelled and invalid or remote model metadata blocks the r
   expect(calls).toEqual([]);
   expect(chunks).toEqual([]);
 
+  await button(page, "Review patch").click();
+  await expect(page.getByLabel("Patch text")).toHaveValue("No changes.", slow);
   for (const count of [1, 2]) {
     await button(page, "Run OpenCode").click();
     await button(page, "Allow this run").click();

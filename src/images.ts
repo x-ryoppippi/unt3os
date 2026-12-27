@@ -55,17 +55,35 @@ async function fetchBlock(cache: Cache | undefined, profile: string, digest: str
 }
 
 async function loadAsset(profile: string, manifest: typeof ubuntu, signal: AbortSignal, progress: (percent: number) => void) {
-  let loaded = 0;
-  const cache = await imageCache();
-  const parts = await Promise.all(manifest.chunks.map(async (block, index) => {
-    const part = await fetchBlock(cache, profile, manifest.sha256, index, block, signal);
-    loaded += part.size;
-    progress(Math.floor(loaded * 100 / manifest.size));
-    return part;
-  }));
-
   signal.throwIfAborted();
-  return new Blob(parts);
+  const group = new AbortController();
+  const active = AbortSignal.any([signal, group.signal]);
+  const cancelled = Promise.withResolvers<never>();
+  const stop = () => cancelled.reject(signal.reason);
+
+  async function read() {
+    let loaded = 0;
+    const cache = await imageCache();
+    active.throwIfAborted();
+    const parts = await Promise.all(manifest.chunks.map(async (block, index) => {
+      const part = await fetchBlock(cache, profile, manifest.sha256, index, block, active);
+      active.throwIfAborted();
+      loaded += part.size;
+      progress(Math.floor(loaded * 100 / manifest.size));
+      return part;
+    }));
+    active.throwIfAborted();
+    return new Blob(parts);
+  }
+
+  // Cache API operations cannot take a signal. Release the caller and silence late progress.
+  signal.addEventListener("abort", stop, { once: true });
+  try {
+    return await Promise.race([read(), cancelled.promise]);
+  } finally {
+    signal.removeEventListener("abort", stop);
+    group.abort();
+  }
 }
 
 export async function loadOpenCode(signal: AbortSignal, progress: (percent: number) => void) {

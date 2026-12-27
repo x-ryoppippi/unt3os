@@ -1,6 +1,6 @@
 # unt3os
 
-Open an Ubuntu shell in a browser tab and give someone a link to a bug they can reproduce. No account, Linux install or hosted execution service is needed to use a deployed copy.
+Open an Ubuntu shell in a browser tab, download a running workspace as a file, or give someone a link to a bug they can reproduce. No account, Linux install or hosted execution service is needed to use a deployed copy.
 
 **Start with [Repro lab](http://127.0.0.1:5213/repro)** after starting the local server below. The bundled example counts `Kai` and `kai` twice. Change `key = $0` to `key = tolower($0)`, run it again and watch the exit status and HTML report change together.
 
@@ -12,6 +12,7 @@ Open an Ubuntu shell in a browser tab and give someone a link to a bug they can 
 | --- | --- |
 | Hand a small regression to someone reading an issue | **Repro lab** shares a script, input and image identity. The recipient needs only a compatible browser. |
 | Try an agent's shell commands without sharing a home directory | **Workbench** opens a temporary root shell, a file editor and a sandboxed view of HTML generated inside the guest. |
+| Try two fixes from the same running process | **Snapshots** can duplicate a guest or save it locally to resume later. |
 | Check shell portability | **Compare** runs one script under Dash and Bash in separate Ubuntu guests and shows both outputs and exit statuses. |
 | Keep a checkout alive overnight, sign in to cloud services, use hardware or run a full desktop | A dedicated t3os machine or a persistent VM such as UTM is a better fit. Tabs can be suspended or closed. |
 
@@ -47,6 +48,24 @@ git diff -- hello.sh | rg "^[+-]"
 ```
 
 The check should fail. Inspect the changed line, restore the greeting in the editor and run the check again. Only files in this guest change.
+
+## Keep a running workspace
+
+Use **Snapshots** in the header before trying a fix or handing the shell to an agent. To see what a snapshot preserves, run this command and leave it waiting for input.
+
+```sh
+attempt=7
+read -r answer && printf 'Attempt %s chose %s\n' "$attempt" "$answer"
+```
+
+Choose **Duplicate workspace** and type `copy` in the new terminal. Switch back to the original and type `original`. Each shell finishes the same pending read with its own answer. Both still have the unexported variable `attempt`. You can try two different fixes from that point without repeating the setup.
+
+- **Download snapshot** saves the guest as a compressed `.unt3os` file. The original keeps running. Save editor changes first and leave the terminal open.
+- **Open snapshot** lets you pick a file. Check its source before choosing **Open workspace**. The app resumes the guest in a new workspace, leaving the current one intact. Open the same file again to return to that point. **Restart** always starts fresh.
+- The file contains guest memory, running processes, changes to the filesystem and recent terminal output. Browser controls, previews, editor tabs and WebMCP permissions stay outside the file. Reconnecting an agent requires your approval.
+- The app uses gzip around Unkernel’s sparse snapshot format. It reuses the verified read-only Ubuntu image from the browser cache or fetches its static chunks. Restoring requires the same kernel build and Ubuntu image. Keep a separate copy of important source files across app upgrades.
+
+**Keep snapshots private.** The app never uploads them. The files are unencrypted and can include credentials, terminal history and data left in memory. Opening a snapshot resumes code as guest root. Only open files from a trusted source. Use **Repro lab** for public bug reports.
 
 ## Give a reviewer a reproducible example
 
@@ -89,7 +108,7 @@ Reads are enabled until disconnected. A write or run needs approval each time. S
 ### Boundaries
 
 - Guests have no host directory mounts, forwarded credentials, bridged guest networking or persistent disk. The browser fetches static assets. Root can alter the entire guest. A fresh guest is not a security guarantee against hostile code.
-- Work is temporary. Download individual text files before restarting, closing a workspace or leaving the page. The editor supports up to 200 regular files directly in `/workspace`, each up to 128 KiB. It preserves LF and CRLF files and rejects mixed line endings or isolated carriage returns. The editor waits for a save to finish before switching to the terminal. Editor and WebMCP saves check for changes when reading the file and again before replacing it. Concurrent shell writes are not locked. If a background job edits the file, reopen it to refresh the editor and preview.
+- Work is temporary. Download a snapshot or individual text files before restarting, closing a workspace or leaving the page. The editor supports up to 200 regular files directly in `/workspace`, each up to 128 KiB. It preserves LF and CRLF files and rejects mixed line endings or isolated carriage returns. The editor waits for a save to finish before switching to the terminal. Editor and WebMCP saves check for changes when reading the file and again before replacing it. Concurrent shell writes are not locked. If a background job edits the file, reopen it to refresh the editor and preview.
 - Previews use a restricted HTML element list and an opaque sandboxed iframe with a separate content policy. Only static markup and inline styles are intended to work. External resources, navigation elements and scripts are excluded.
 - Browser scheduling, RAM, WebAssembly emulation and ARM64 compatibility all affect usability. There is no promise of faster builds than a native VM.
 
@@ -118,7 +137,7 @@ pnpm test
 pnpm run test:webmcp
 ```
 
-The default suite runs unit tests, a production build and isolated Chromium tests against local Wrangler. The WebMCP test needs an installed Google Chrome with the experimental API. The test launches a temporary profile with experimental flags. To exercise the R2 path without uploading data, use a separate build and the fixture origin below.
+The default suite runs unit tests, a production build and isolated Chromium tests against local Wrangler. The WebMCP tests need an installed Google Chrome with the experimental API. They launch a temporary profile with experimental flags. To exercise the R2 path without uploading data, use a separate build and the fixture origin below.
 
 ```sh
 UNT3OS_IMAGE_ORIGIN=https://images.example.test pnpm build

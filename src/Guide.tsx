@@ -27,7 +27,8 @@ export function Guide() {
       <h3>Hand a bug to another person</h3>
       <p><a href="/repro" target="_blank" rel="noopener noreferrer">Repro lab</a> packages a shell script and its input into a compressed link. Each run starts in a fresh Ubuntu guest. Add <code>index.html</code> to show a report alongside the exit code.</p>
       <h3>Keep your work</h3>
-      <p>Download files you want to keep. A restart, closing a workspace or reloading the page discards that workspace’s memory and files. Switching workspaces keeps them running.</p>
+      <p>Save any editor changes. Choose <strong>Snapshots → Download snapshot</strong> to keep your files and running shell in a <code>.unt3os</code> file. Use <strong>Open snapshot</strong> to resume in another workspace or <strong>Duplicate workspace</strong> to try a change immediately.</p>
+      <p>Snapshots include unencrypted memory. Only open trusted files. Restarting, closing or reloading discards work since your last download.</p>
       <h3>What runs here?</h3>
       <p>t3os gives coding agents a machine of their own. unt3os adapts that idea for short experiments with Unkernel. Ubuntu includes Git, Python, jq and ripgrep. Compare runs the same script in Bash and Dash in separate Ubuntu guests. A persistent VM suits unattended work and large checkouts.</p>
       <p>Agent tools can connect a compatible WebMCP client. The upstream x86 installer, T3 Code and hosted AI services are not included.</p>

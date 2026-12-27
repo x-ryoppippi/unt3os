@@ -6,7 +6,9 @@ or installer.
 
 The shell runs as root inside this guest. It cannot read host files through a
 mounted workspace, and guest network access is unavailable. Every workspace is
-temporary. Download files that you want to keep before closing or reloading it.
+temporary. Save editor changes, then use **Snapshots → Download snapshot** to
+keep the running guest before closing or reloading the tab. The file includes
+unencrypted memory. Open only trusted snapshots.
 
 On supported browsers, an optional WebMCP bridge may let a browser coding agent
 work with the active unt3os workspace. Use those tools only when they are

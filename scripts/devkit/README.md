@@ -16,12 +16,16 @@ WebAssembly. The aliases `cc` and `fd` point to GCC and fdfind respectively.
 
 ## Reproduce the complete agent lock
 
-Run this in the repository root. The resolver replaces APT sources **inside
-the disposable container only**.
+Run this in the repository root. Mount your system CA bundle read-only. Set
+`ca_file` to its path if it differs from the macOS or Debian default. The
+resolver replaces APT sources **inside the disposable container only**.
 
 ```sh
 mkdir -p .cache/agent
+ca_file=/etc/ssl/cert.pem
+if [ ! -s "$ca_file" ]; then ca_file=/etc/ssl/certs/ca-certificates.crt; fi
 docker run --rm --platform linux/arm64 -i \
+  --mount "type=bind,src=$ca_file,dst=/tmp/ubuntu-root.pem,readonly" \
   ubuntu@sha256:342e1ed93443c2aa3cc044a6aea80973526c163f0944115564890a18de7d2ace \
   bash < scripts/devkit/resolve-agent.sh > .cache/agent/regenerated.lock
 cmp scripts/devkit/agent.lock .cache/agent/regenerated.lock
@@ -29,10 +33,9 @@ node scripts/fetch-devkit.mjs agent
 ```
 
 APT resolves the explicit roots in the script against the 20261227T000000Z
-snapshot, excluding recommendations. It checks the Ubuntu archive signatures
-and index hashes. The historical snapshot may be expired and this minimal
-container has no CA bundle, so the resolver relies on archive signatures for
-authenticity. The downloader uses verified HTTPS and checks byte counts and
+snapshot, excluding recommendations. It checks TLS certificates, Ubuntu
+archive signatures and index hashes. The resolver permits expired indices
+for the pinned historical snapshot. The downloader checks byte counts and
 SHA-256 before caching. Each tab-separated row records package, version,
 architecture, bytes, SHA-256, URL and cache filename. Packages already
 satisfied by the pinned base are absent from the lock.

@@ -1,0 +1,83 @@
+#!/bin/sh
+set -eu
+
+usage() {
+    printf '%s\n' \
+        'unt3os: tools for this guest workspace' \
+        '' \
+        'Usage: unt3os info|doctor|guide'
+}
+
+os_name() {
+    if [ -r /etc/os-release ]; then
+        sed -n 's/^PRETTY_NAME=//p' /etc/os-release
+    else
+        printf '%s\n' 'Unknown Linux'
+    fi
+}
+
+info() {
+    printf 'Guest: %s\n' "$(os_name)"
+    printf 'Architecture: %s\n' "$(uname -m)"
+    printf 'Kernel: %s\n' "$(uname -r)"
+    printf 'Identity: %s\n' "$(id)"
+    printf 'Working directory: %s\n' "$PWD"
+}
+
+doctor() {
+    workspace=/workspace
+    uid=$(id -u)
+    printf 'Guest: %s\n' "$(os_name)"
+    printf 'Architecture: %s\n' "$(uname -m)"
+    printf 'Kernel: %s\n' "$(uname -r)"
+    if [ "$uid" -eq 0 ]; then
+        printf 'Identity: uid 0 (root)\n'
+    else
+        printf 'Identity: uid %s\n' "$uid"
+    fi
+
+    if [ -d "$workspace" ] && [ -w "$workspace" ]; then
+        printf 'Workspace: %s exists and is writable\n' "$workspace"
+    elif [ -d "$workspace" ]; then
+        printf 'Workspace: %s exists but is not writable\n' "$workspace"
+        return 1
+    else
+        printf 'Workspace: %s is missing\n' "$workspace"
+        return 1
+    fi
+
+    if [ -r /proc/net/route ] && awk 'NR > 1 && $2 == "00000000" { found = 1 } END { exit !found }' /proc/net/route; then
+        printf '%s\n' 'Network: an IPv4 default route is present'
+    else
+        printf '%s\n' 'Network: no IPv4 default route is present'
+    fi
+
+    if command -v df >/dev/null 2>&1; then
+        printf 'Workspace disk: '
+        df -h "$workspace" | tail -n 1
+    fi
+}
+
+guide() {
+    printf '%s\n' \
+        'This is a Linux guest workspace in your browser.' \
+        'It does not call an AI service. Commands run in the guest.' \
+        '' \
+        'Try these commands from /workspace:' \
+        '  unt3os info' \
+        '  unt3os doctor' \
+        '  sh hello.sh' \
+        '  sh check.sh' \
+        '' \
+        'To try the check, change Hello to Goodbye in hello.sh, run sh check.sh,' \
+        'then change it back and run the check again.' \
+        'Keep anything you need outside this session by exporting it first.'
+}
+
+case "${1:-}" in
+    info) info ;;
+    doctor) doctor ;;
+    guide) guide ;;
+    -h|--help|help|'') usage ;;
+    *) usage >&2; exit 2 ;;
+esac

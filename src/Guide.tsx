@@ -1,6 +1,6 @@
 import { useNavigate } from "@tanstack/solid-router";
 import { onSettled } from "solid-js";
-import { X } from "@lucide/solid";
+import { ArrowDownToLine, CopyPlus, FlaskConical, SquareTerminal, X } from "@lucide/solid";
 
 export function Guide() {
   let dialog!: HTMLDialogElement;
@@ -12,26 +12,26 @@ export function Guide() {
   });
 
   return (
-    <dialog ref={dialog} onCancel={close} aria-labelledby="guide-title">
+    <dialog class="workspace-guide" ref={dialog} onCancel={close} aria-labelledby="guide-title">
       <div class="dialog-heading">
         <h2 id="guide-title">Workspace guide</h2>
         <button class="icon" aria-label="Close guide" onClick={close}><X /></button>
       </div>
-      <p>Each workspace runs Linux in a separate WebAssembly worker in this tab. The shell has root access inside that guest. There are no host mounts or guest internet connections.</p>
-      <h3>Try an edit</h3>
+      <p>Each workspace runs Ubuntu in its own browser worker. You have root access inside the guest, with no host mounts or guest internet access.</p>
+      <h3><CopyPlus />Try a live snapshot</h3>
       <ol>
-        <li>Open <code>hello.sh</code> and change the greeting.</li>
-        <li>Save with <kbd>⌘ S</kbd> or <kbd>Ctrl S</kbd>, then run <code>sh check.sh</code>.</li>
-        <li>Read the output, fix the greeting and run the check again.</li>
+        <li>Run <code>unt3os demo</code> in a fresh terminal. It picks the wrong release and waits for your answer.</li>
+        <li>Choose <strong>Duplicate</strong> before answering. Both terminals are now waiting at the same prompt.</li>
+        <li>Type <code>fix</code> in the copy. Switch back using the workspace name and type <code>keep</code>. The same process now finishes two ways.</li>
       </ol>
-      <h3>Hand a bug to another person</h3>
-      <p><a href="/repro" target="_blank" rel="noopener noreferrer">Repro lab</a> packages a shell script and its input into a compressed link. Each run starts in a fresh Ubuntu guest. Add <code>index.html</code> to show a report alongside the exit code.</p>
-      <h3>Keep your work</h3>
-      <p>Save any editor changes. Choose <strong>Snapshots → Download snapshot</strong> to keep your files and running shell in a <code>.unt3os</code> file. Use <strong>Open snapshot</strong> to resume in another workspace or <strong>Duplicate workspace</strong> to try a change immediately.</p>
-      <p>Snapshots include unencrypted memory. Only open trusted files. Restarting, closing or reloading discards work since your last download.</p>
-      <h3>What runs here?</h3>
-      <p>t3os gives coding agents a machine of their own. unt3os adapts that idea for short experiments with Unkernel. Ubuntu includes Git, Python, jq and ripgrep. Compare runs the same script in Bash and Dash in separate Ubuntu guests. A persistent VM suits unattended work and large checkouts.</p>
-      <p>Agent tools can connect a compatible WebMCP client. The upstream x86 installer, T3 Code and hosted AI services are not included.</p>
+      <h3><ArrowDownToLine />Keep this machine</h3>
+      <p>Save any editor changes, then choose <strong>Save machine</strong> to download your files, memory and running processes. Use <strong>Open</strong> to resume the <code>.unt3os</code> file in a new workspace.</p>
+      <p><strong>Snapshots are unencrypted.</strong> Keep them private and only open files you trust. Closing or reloading the tab discards all work since the last download.</p>
+      <h3><FlaskConical />Share a bug</h3>
+      <p><a href="/repro" target="_blank" rel="noopener noreferrer">Repro lab</a> packs a script and its input into a compressed link. Leave out secrets. Each run starts in a fresh guest. Generate <code>index.html</code> to show a report alongside the exit status.</p>
+      <h3><SquareTerminal />Explore the workspace</h3>
+      <p>Edit <code>hello.sh</code>, save with <kbd>⌘ S</kbd> or <kbd>Ctrl S</kbd> and choose <strong>Run tests</strong>. Use <strong>Compare shells</strong> to try a script in Dash and Bash.</p>
+      <p>unt3os is inspired by t3os and runs on Unkernel. Use <strong>Agent tools</strong> to connect a compatible WebMCP client with your permission. The upstream installer, T3 Code and hosted AI services are separate.</p>
     </dialog>
   );
 }

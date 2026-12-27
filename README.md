@@ -4,7 +4,7 @@
 
 [Start the app](#run-locally) and open [Agent PC](http://127.0.0.1:5213/agent). **Try sample** gives you a small Python project. You can explore the machine and duplicate a live process immediately. To run OpenCode, you also need [a local Ollama model](#let-opencode-work).
 
-![An unt3os Agent PC showing the sample patch and its test before and after a manual fix](docs/agent-pc.png)
+![OpenCode changes len(items) to sum(items) inside unt3os. The terminal shows the original failure and all three baskets passing after the fix.](docs/agent-pc.png)
 
 ## Why build this?
 

@@ -11,6 +11,7 @@ import { AgentTools } from "./AgentTools";
 import { Terminal } from "./Terminal";
 import { type Guest, type Image, images, createGuest } from "./guest";
 import { listFiles, readText, saveText, type WorkspaceFile } from "./files";
+import { forEditor, fromEditor, lineEnding, type LineEnding } from "./lineEndings";
 import { banner } from "./banner";
 
 const commands = [
@@ -21,7 +22,11 @@ const commands = [
 ];
 
 type Status = "Starting" | "Running" | "Exited" | "Failed";
-type Document = { name: string; saved: string; text: string };
+type Document = { name: string; saved: string; text: string; ending: LineEnding };
+function guestDocument(name: string, text: string): Document {
+  return { name, text, saved: text, ending: lineEnding(text) };
+}
+
 type Result = { command: string; output: string; passed?: boolean };
 const message = (error: unknown) => error instanceof Error ? error.message : String(error);
 
@@ -143,7 +148,7 @@ export function Workspace(props: { name: string; image: Image; active: boolean; 
     setError("");
     try {
       const text = await readText(guest, name);
-      setDoc({ name, text, saved: text });
+      setDoc(guestDocument(name, text));
       setEditing(true);
       hideDrawer();
     } catch (error) { fail(error); }
@@ -156,7 +161,7 @@ export function Workspace(props: { name: string; image: Image; active: boolean; 
     setBusy(true);
     try {
       await saveText(guest, name, "", null);
-      setDoc({ name, text: "", saved: "" });
+      setDoc(guestDocument(name, ""));
       setEditing(true);
       fileDialog.close();
       hideDrawer();
@@ -281,8 +286,8 @@ export function Workspace(props: { name: string; image: Image; active: boolean; 
           <div class="spacer" />
           <Show when={!editing()} fallback={
             <>
-              <Show when={/\.html?$/i.test(doc()?.name ?? "")}><button class="icon" aria-label="Preview HTML" title="Preview HTML" onClick={() => { setFullscreen(false); setPreview({ name: doc()!.name, html: editor.value }); }}><Eye /></button></Show>
-              <Show when={doc()?.name.endsWith(".sh")}><button class="icon" aria-label="Compare this script" title="Compare this script in two fresh guests" onClick={() => props.compare(editor.value)}><Columns2 /></button></Show>
+              <Show when={/\.html?$/i.test(doc()?.name ?? "")}><button class="icon" aria-label="Preview HTML" title="Preview HTML" onClick={() => { setFullscreen(false); setPreview({ name: doc()!.name, html: doc()!.text }); }}><Eye /></button></Show>
+              <Show when={doc()?.name.endsWith(".sh")}><button class="icon" aria-label="Compare this script" title="Compare this script in two fresh guests" onClick={() => props.compare(doc()!.text)}><Columns2 /></button></Show>
               <button class="icon" aria-label="Download file" title="Download file" onClick={download}><ArrowDownToLine /></button>
               <button class="save" disabled={!changed() || busy()} onClick={() => void save()}><Save />Save</button>
             </>
@@ -307,8 +312,8 @@ export function Workspace(props: { name: string; image: Image; active: boolean; 
           <Show when={status() === "Exited"}><button class="reopen" onClick={() => void shell()}>Open another shell</button></Show>
         </div>
         <Show when={editing() && doc()}>{current =>
-          <textarea ref={editor} aria-label="File contents" class="editor" readonly={busy()} spellcheck={false} value={current().text}
-            onInput={e => { const text = e.currentTarget.value; setDoc(file => file && { ...file, text }); }} />
+          <textarea ref={editor} aria-label="File contents" class="editor" readonly={busy()} spellcheck={false} value={forEditor(current().text)}
+            onInput={e => { const text = e.currentTarget.value; setDoc(file => file && { ...file, text: fromEditor(text, file.ending) }); }} />
         }</Show>
         <Show when={result()}>{task =>
           <div class="output" aria-live="polite">
@@ -337,7 +342,7 @@ export function Workspace(props: { name: string; image: Image; active: boolean; 
             updated={request => {
               void refresh();
               if (request.kind === "write" && doc()?.name === request.name && !changed()) {
-                setDoc({ name: request.name, saved: request.text, text: request.text });
+                setDoc(guestDocument(request.name, request.text));
               }
             }} />
         }</Show>

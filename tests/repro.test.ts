@@ -144,3 +144,9 @@ test("requires valid JSON when importing a file", () => {
     assert.throws(() => parseRepro(input), /valid JSON|unsupported shape|must be an object/u);
   }
 });
+
+test("reproductions preserve CRLF, LF and leading byte order marks independently", async () => {
+  const value = { ...sample, script: "\uFEFFecho hi\n", input: "\uFEFFa\r\nb\r\n" };
+  assert.deepEqual(await decodeRepro(await encodeRepro(value)), value);
+  await assert.rejects(encodeRepro({ ...sample, input: "a\r\nb\n" }), /Mixed line endings/u);
+});

@@ -1,3 +1,5 @@
+import { forEditor, lineEnding } from "./lineEndings.ts";
+
 export type Repro = {
   script: string;
   input: string;
@@ -16,7 +18,8 @@ function assertText(value: unknown, label: string, maxBytes: number): asserts va
   if (typeof value !== "string" || !value.isWellFormed()) {
     throw new Error(label + " must be valid Unicode text.");
   }
-  if (controls.test(value)) throw new Error(label + " contains a control character.");
+  lineEnding(value);
+  if (controls.test(forEditor(value))) throw new Error(label + " contains a control character.");
   if (encoder.encode(value).byteLength > maxBytes) {
     throw new Error(label + " must be at most " + (maxBytes / 1024) + " KiB in UTF-8.");
   }

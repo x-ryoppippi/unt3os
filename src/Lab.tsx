@@ -2,6 +2,7 @@ import { createSignal, onSettled, Show } from "solid-js";
 import { ArrowLeft, Check, Copy, Download, FileInput, Link2, LoaderCircle, Play, Square, X } from "@lucide/solid";
 import { decodeRepro, encodeRepro, parseRepro, serialiseRepro, type Repro } from "./repro";
 import { runRepro, type Run } from "./runRepro";
+import { forEditor, fromEditor, lineEnding } from "./lineEndings";
 import { GuestFrame } from "./Preview";
 import ubuntu from "../.cache/ubuntu/manifest.json";
 import demoScript from "../guest/repro/run.sh?raw";
@@ -13,6 +14,12 @@ const message = (e: unknown) => e instanceof Error ? e.message : String(e);
 
 export default function Lab() {
   const [source, setSource] = createSignal<Repro>();
+  const [original, setOriginal] = createSignal<Repro>(example);
+  const ending = (field: "script" | "input") => lineEnding(original()[field]);
+  function openSource(value: Repro) {
+    setOriginal(value);
+    setSource(value);
+  }
   const [shared, setShared] = createSignal(false);
   const [fingerprint, setFingerprint] = createSignal("");
   const [replay, setReplay] = createSignal(false);
@@ -78,7 +85,7 @@ export default function Lab() {
         if (file.size > 48 * 1024) throw new Error("Choose a repro JSON file up to 48 KiB.");
         const contents = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
         if (version !== revision) return;
-        setSource(parseRepro(contents));
+        openSource(parseRepro(contents));
         setShared(true);
       } else if (fragment) {
         const value = await decodeRepro(fragment);
@@ -87,14 +94,14 @@ export default function Lab() {
         const bundled = value.image === example.image && value.script === example.script && value.input === example.input;
         const key = new Uint8Array(digest).toHex();
         const approved = value.image === ubuntu.sha256 && history.state?.unt3osReplay === key;
-        setSource(value);
+        openSource(value);
         setShared(!bundled);
         if (!bundled && value.image === ubuntu.sha256) setFingerprint(key);
         setReplay(approved);
         if (bundled) await execute(example);
         else if (approved) await execute(value);
       } else {
-        setSource(example);
+        openSource(example);
         setShared(false);
         await execute(example);
       }
@@ -120,7 +127,7 @@ export default function Lab() {
 
   function edit(field: "script" | "input", text: string) {
     setDirty(true);
-    setSource(value => value && { ...value, [field]: text });
+    setSource(value => value && { ...value, [field]: fromEditor(text, ending(field)) });
   }
 
   async function prepareLink() {
@@ -230,7 +237,7 @@ export default function Lab() {
             <div class="lab-grid">
               <section class="lab-source" aria-label="Reproduction files">
                 <div class="lab-heading">
-                  <label for="script">run.sh</label>
+                  <label for="script">run.sh</label><Show when={ending("script") === "\r\n"}><span>CRLF</span></Show>
                   <div class="spacer" />
                   <Show when={busy()} fallback={
                     <button class="primary" disabled={!value().script.trim()} onClick={run}><Play />Run in Ubuntu</button>
@@ -239,10 +246,10 @@ export default function Lab() {
                   </Show>
                 </div>
                 <textarea id="script" spellcheck={false} autocomplete="off" autocapitalize="off" autocorrect="off" wrap="off"
-                  value={value().script} onInput={e => edit("script", e.currentTarget.value)} />
-                <label class="lab-heading" for="input">input.txt</label>
+                  value={forEditor(value().script)} onInput={e => edit("script", e.currentTarget.value)} />
+                <label class="lab-heading" for="input">input.txt<Show when={ending("input") === "\r\n"}> · CRLF</Show></label>
                 <textarea id="input" spellcheck={false} autocomplete="off" autocapitalize="off" autocorrect="off"
-                  value={value().input} onInput={e => edit("input", e.currentTarget.value)} />
+                  value={forEditor(value().input)} onInput={e => edit("input", e.currentTarget.value)} />
               </section>
               <section class="lab-result" aria-label="Run result">
                 <div class="lab-heading" aria-live="polite">

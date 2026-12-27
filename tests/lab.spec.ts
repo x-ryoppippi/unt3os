@@ -151,3 +151,14 @@ test("keeps an older image identity on export until explicitly updated", async (
   await share.click();
   expect((await decodeRepro(new URL(await link.inputValue()).hash)).image).toEqual(images.ubuntu.sha256);
 });
+
+test("keeps each file's own line endings when a shared reproduction is edited", async ({ page }) => {
+  const original = { image: images.ubuntu.sha256, script: "wc -c input.txt\n", input: "a\r\nb\r\n" };
+  await page.goto("/repro" + await encodeRepro(original));
+  await page.getByLabel("input.txt").fill("c\nb\n");
+  await page.getByRole("button", { name: "Run in Ubuntu" }).click();
+  await expect(page.locator(".lab-result pre")).toContainText("6 input.txt");
+  await page.getByRole("button", { name: "Share repro" }).click();
+  const url = await page.getByLabel("Reproduction link").inputValue();
+  expect(await decodeRepro(new URL(url).hash)).toEqual({ ...original, input: "c\r\nb\r\n" });
+});

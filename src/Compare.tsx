@@ -1,6 +1,7 @@
 import { createSignal, onSettled, Show } from "solid-js";
 import { CircleCheck, CircleX, LoaderCircle, Play, Square, X } from "@lucide/solid";
 import { createGuest, images, type Image } from "./guest";
+import { forEditor, fromEditor, lineEnding } from "./lineEndings";
 import "./compare.css";
 
 const limit = 32 * 1024;
@@ -28,6 +29,7 @@ export function Compare(props: { initial: string | undefined; close: () => void 
   let runController: AbortController | undefined;
   let disposed = false;
   const [script, setScript] = createSignal(props.initial ?? sample);
+  const ending = lineEnding(script());
   const [compared, setCompared] = createSignal<string>();
   const [results, setResults] = createSignal<Results>(freshResults());
   const [busy, setBusy] = createSignal(false);
@@ -155,9 +157,8 @@ export function Compare(props: { initial: string | undefined; close: () => void 
         autocapitalize="off"
         autocomplete="off"
         autocorrect="off"
-        maxlength={limit}
-        value={script()}
-        onInput={event => setScript(event.currentTarget.value)}
+        value={forEditor(script())}
+        onInput={event => setScript(fromEditor(event.currentTarget.value, ending))}
       />
 
       <div class="compare-actions">

@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
 async function waitForRunning(workspace: Locator) {
@@ -115,4 +116,31 @@ test("edits, checks and keeps independent Alpine workspaces", async ({ page }) =
   await expect(first.getByRole("textbox", { name: "File contents" })).toHaveValue(
     /FIRST_GUEST_21/,
   );
+});
+
+test("preserves a CRLF script through editing, comparison, saving and download", async ({ page }) => {
+  await page.goto("/");
+  const workspace = page.getByRole("region", { name: "playground" });
+  await waitForRunning(workspace);
+  await runInTerminal(page, workspace, "printf 'echo first\\r\\necho end\\r\\n' > crlf.sh; wc -c < crlf.sh", "22");
+  await workspace.getByRole("button", { name: "Refresh files" }).click();
+  await workspace.locator(".file-list").getByRole("button", { name: /crlf\.sh/ }).click();
+  const editor = workspace.getByRole("textbox", { name: "File contents" });
+  await expect(editor).toHaveValue("echo first\necho end\n");
+  await editor.fill("echo FIRST\necho end\n");
+  await workspace.getByRole("button", { name: "Compare this script" }).click();
+  const comparison = page.getByRole("dialog", { name: "Compare shells" });
+  await expect(comparison).toContainText("22 /");
+  await comparison.getByRole("button", { name: "Close comparison" }).click();
+  const save = workspace.getByRole("button", { name: "Save" });
+  await save.click();
+  await expect(save).toBeDisabled();
+  const downloaded = page.waitForEvent("download");
+  await workspace.getByRole("button", { name: "Download file" }).click();
+  expect(await readFile(await (await downloaded).path(), "utf8")).toBe("echo FIRST\r\necho end\r\n");
+  await runInTerminal(page, workspace, "od -An -t x1 -N12 crlf.sh", "46 49 52 53 54 0d 0a");
+  await runInTerminal(page, workspace, "printf 'a\\rb\\n' > mixed.txt; wc -l mixed.txt", "1 mixed.txt");
+  await workspace.getByRole("button", { name: "Refresh files" }).click();
+  await workspace.locator(".file-list").getByRole("button", { name: /mixed\.txt/ }).click();
+  await expect(workspace.getByRole("alert")).toContainText("Mixed line endings");
 });

@@ -50,7 +50,7 @@ The check should fail. Inspect the changed line, restore the greeting in the edi
 
 ## Give a reviewer a reproducible example
 
-1. Open **Repro lab**. Put the smallest shell script that shows the issue in `run.sh`, and any fixture it needs in `input.txt`. Both are UTF-8 text.
+1. Open **Repro lab**. Put the smallest shell script that shows the issue in `run.sh`, and any fixture it needs in `input.txt`. Both are UTF-8 text. Imported LF and CRLF files keep their original line endings. Mixed endings and lone carriage returns are rejected.
 2. Choose **Run in Ubuntu**. Each run starts in an empty `/workspace` with these two files and runs `/bin/sh run.sh`. Write `index.html` to add a static visual report. Inspect stdout, stderr, exit status and the names of generated files. The guest stops after each run.
 3. Choose **Share repro** to copy the compressed link. A recipient can inspect the code, run it, edit it and share a new link. The built-in demo and exact copies of it run on opening the page. Other links wait for **Run in Ubuntu**. JSON imports always wait for a manual run.
 4. After running a shared example you can opt into **Run this exact link on reload in this tab**. The permission is a digest stored in this browser history entry. Changing the payload or image invalidates it. A person who receives the URL still reviews it before running.
@@ -89,7 +89,7 @@ Reads are enabled until disconnected. A write or run needs approval each time. S
 ### Boundaries
 
 - Guests have no host directory mounts, forwarded credentials, bridged guest networking or persistent disk. The browser fetches static assets. Root can alter the entire guest. A fresh guest is not a security guarantee against hostile code.
-- Work is temporary. Download individual text files before restarting, closing a workspace or leaving the page. The editor supports up to 200 regular files directly in `/workspace`, each up to 128 KiB. It checks for changes before saving. Concurrent shell writes are not locked.
+- Work is temporary. Download individual text files before restarting, closing a workspace or leaving the page. The editor supports up to 200 regular files directly in `/workspace`, each up to 128 KiB. It preserves LF and CRLF files, rejects mixed line endings or isolated carriage returns and checks for changes before saving. Concurrent shell writes are not locked.
 - Previews use a restricted HTML element list and an opaque sandboxed iframe with a separate content policy. Only static markup and inline styles are intended to work. External resources, navigation elements and scripts are excluded.
 - Browser scheduling, RAM, WebAssembly emulation and ARM64 compatibility all affect usability. There is no promise of faster builds than a native VM.
 

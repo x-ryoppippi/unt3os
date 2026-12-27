@@ -96,7 +96,7 @@ async function readRegularFile(path, label) {
 }
 
 async function loadAssets(root, name, expected, pool) {
-  const label = name === "ubuntu" ? "Ubuntu" : "Agent";
+  const label = { ubuntu: "Ubuntu", agent: "Agent", opencode: "OpenCode" }[name];
   const manifestDirectory = await directoryAt(root, [".cache", name]);
   const manifestBytes = await readRegularFile(join(manifestDirectory, "manifest.json"), label + " image manifest");
 
@@ -209,6 +209,7 @@ export async function deliverAssets({
   origin = imageOrigin(),
   ubuntuSha256 = pins.ubuntu.sha256,
   agentSha256,
+  opencodeSha256,
 } = {}) {
   const normalizedOrigin = imageOrigin(origin);
   const projectRoot = resolve(root);
@@ -216,6 +217,7 @@ export async function deliverAssets({
   const ubuntu = await loadAssets(projectRoot, "ubuntu", ubuntuSha256, assets);
   const images = [ubuntu];
   if (agentSha256 !== undefined) images.push(await loadAssets(projectRoot, "agent", agentSha256, assets));
+  if (opencodeSha256 !== undefined) images.push(await loadAssets(projectRoot, "opencode", opencodeSha256, assets));
 
   const remote = normalizedOrigin !== "";
   const headers = await deliveryHeaders(projectRoot, normalizedOrigin, assets);
@@ -236,17 +238,21 @@ export async function deliverAssets({
     imageSha256: ubuntu.manifest.sha256,
     runtimeDirectory: directories[0],
     files: [...assets.keys()],
-    ...(remote && directories.length > 1 ? { agentRuntimeDirectory: directories[1] } : {}),
+    ...(remote && images.length > 1 ? { prefixes: images.map((image, i) => ({
+      directory: directories[i], digest: image.manifest.sha256,
+    })) } : {}),
   };
 }
 
 if (process.argv[1] && await realpath(process.argv[1]) === fileURLToPath(import.meta.url)) {
   if (!validDigest(pins.ubuntu?.sha256) || !validDigest(pins.agent?.sha256)) throw new Error("Invalid image pins");
-  const result = await deliverAssets({ agentSha256: pins.agent.sha256 });
+  const release = JSON.parse(await readRegularFile(new URL("./opencode/release.json", import.meta.url), "OpenCode release"));
+  if (!validDigest(release.sha256)) throw new Error("Invalid OpenCode pin");
+  const result = await deliverAssets({ agentSha256: pins.agent.sha256, opencodeSha256: release.sha256 });
   process.stdout.write("Prepared " + result.files.length + " unique verified runtime assets for " + result.mode + " delivery\n");
   if (result.mode === "remote") {
-    for (const [directory, pin] of [[result.runtimeDirectory, pins.ubuntu], [result.agentRuntimeDirectory, pins.agent]]) {
-      process.stdout.write("Copy " + directory + " to the R2 bucket prefix " + pin.sha256 + "/runtime/\n");
+    for (const { directory, digest } of result.prefixes) {
+      process.stdout.write("Copy " + directory + " to the R2 bucket prefix " + digest + "/runtime/\n");
     }
   }
 }

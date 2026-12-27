@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import agent from "../.cache/agent/manifest.json" with { type: "json" };
+import opencode from "../.cache/opencode/manifest.json" with { type: "json" };
 import ubuntu from "../.cache/ubuntu/manifest.json" with { type: "json" };
 
 const localSources = ["connect-src 'self' blob:", "connect-src 'self' blob: http://127.0.0.1:11434/v1/chat/completions"];
@@ -36,8 +37,8 @@ test("serves the app shell for a directly opened and reloaded route", async ({ r
   expect(await guide.text()).toBe(await root.text());
 });
 
-for (const [name, manifest] of Object.entries({ ubuntu, agent })) {
-  test(`serves a static chunk from the ${name} image`, async ({ request }) => {
+for (const [name, manifest] of Object.entries({ ubuntu, agent, opencode })) {
+  test(`serves a static chunk from the ${name} release`, async ({ request }) => {
     const chunk = manifest.chunks[0]!;
     const full = await request.get("/runtime/" + chunk.sha256 + ".bin");
     expect(full.status()).toBe(200);

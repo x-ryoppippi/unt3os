@@ -33,6 +33,8 @@ const buildScript = await required("scripts/ubuntu/build.sh", "Ubuntu guest buil
 const devkit = await required("scripts/devkit/packages.lock", "Ubuntu development package lock");
 const agentPackages = await required("scripts/devkit/agent.lock", "Agent PC package lock");
 const t3Licence = await required("scripts/devkit/t3os.LICENSE", "t3os licence");
+const opencode = JSON.parse(await required("scripts/opencode/release.json", "OpenCode release"));
+const opencodeLicence = await required("scripts/opencode/LICENSE", "OpenCode licence");
 const ubuntuImage = buildScript.match(/readonly image='([^']+)'/)?.[1];
 if (!ubuntuImage || !/^ubuntu@sha256:[a-f0-9]{64}$/u.test(ubuntuImage)) {
   throw new Error("Ubuntu guest build must use a digest-pinned Docker image.");
@@ -57,6 +59,8 @@ const sections = [
   section("Additional Ubuntu development packages",
     "Package, version, architecture, bytes, SHA-256, Ubuntu snapshot URL and archive name.\n\n" + devkit),
   section("Agent PC development packages", agentPackages),
+  section(opencode.name + " " + opencode.version, "Source: https://github.com/anomalyco/opencode/tree/v" +
+    opencode.version + "\n\n" + opencodeLicence),
   section("t3os package selection", "Source: https://github.com/pingdotgg/t3os/tree/d40d76f0d684dceb67251a382da00bfffab57d78\n\n" + t3Licence),
   section("Project guest init adaptation",
     "scripts/ubuntu/kw-init adapts the Unkernel Debian guest init at https://github.com/pithings/unkernel/blob/v0.3.0-261211-8c60aa6/guest/distro/debian/rootfs/usr/local/sbin/kw-init. The upstream file identifies Copyright (C) 2026 Pooya Parsa and SPDX-License-Identifier: GPL-2.0-or-later. See the GPL-2.0 text above and the pinned source for its licence header."),

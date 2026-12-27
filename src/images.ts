@@ -1,6 +1,7 @@
 import type { HttpDiskSpec } from "unkernel/web";
 import ubuntu from "../.cache/ubuntu/manifest.json";
 import agent from "../.cache/agent/manifest.json";
+import opencode from "../.cache/opencode/manifest.json";
 
 declare const __IMAGE_ORIGIN__: string;
 const disks = { ubuntu, agent };
@@ -65,6 +66,10 @@ async function loadAsset(profile: string, manifest: typeof ubuntu, signal: Abort
 
   signal.throwIfAborted();
   return new Blob(parts);
+}
+
+export async function loadOpenCode(signal: AbortSignal, progress: (percent: number) => void) {
+  return loadAsset("opencode", opencode, signal, progress);
 }
 
 export async function loadDisk(

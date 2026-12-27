@@ -219,7 +219,7 @@ test("bundles the exact union once and emits one cache rule per unique chunk", a
   }
 });
 
-test("the CLI requires both pins and stages separate R2 prefixes while preserving local inference", async t => {
+test("the CLI requires all three pins and stages separate R2 prefixes while preserving local inference", async t => {
   const { root, ubuntu, agent } = await bothImages(t);
   const script = join(root, "delivery.mjs");
   await copyFile(new URL("../scripts/delivery.mjs", import.meta.url), script);
@@ -236,9 +236,20 @@ test("the CLI requires both pins and stages separate R2 prefixes while preservin
   await writeFile(join(root, "images.json"), JSON.stringify({ ubuntu }));
   await assert.rejects(run(), /Invalid image pins/);
   await writeFile(join(root, "images.json"), JSON.stringify({ ubuntu, agent }));
+  await mkdir(join(root, "opencode"));
+  const release = join(root, "opencode/release.json");
+  await writeFile(release, "{}");
+  await assert.rejects(run(), /Invalid OpenCode pin/);
+  const archive = Buffer.from("compressed package");
+  const opencode = { sha256: hash(archive), size: archive.length, chunkSize: archive.length,
+    chunks: [{ sha256: hash(archive), size: archive.length }] };
+  await writeFile(release, JSON.stringify({ sha256: opencode.sha256 }));
+  await mkdir(join(root, ".cache/opencode"));
+  await writeFile(join(root, ".cache/opencode/manifest.json"), JSON.stringify(opencode));
+  await writeFile(join(root, ".cache/images", hash(archive) + ".bin"), archive);
   await run();
   await run();
-  for (const [name, manifest] of Object.entries({ ubuntu, agent })) {
+  for (const [name, manifest] of Object.entries({ ubuntu, agent, opencode })) {
     const directory = join(root, ".cache/r2", name, manifest.sha256, "runtime");
     assert.deepEqual((await readdir(directory)).sort(), filenames(manifest).sort());
     for (const file of filenames(manifest)) assert.equal(hash(await readFile(join(directory, file))) + ".bin", file);

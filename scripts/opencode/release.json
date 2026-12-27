@@ -1,0 +1,9 @@
+{
+  "name": "@opencode/cli-linux-arm64",
+  "version": "2.6.7",
+  "license": "MIT",
+  "integrity": "sha512-AorHS/AjYMOe28JI/EWBVpNLf7eQSMpU8sGf8rK8SENixtiKGtYxPRGdwPvNUVtyf+5tuVgiwmmOiZdiS4K1Ug==",
+  "bytes": 126946683,
+  "binarySha256": "1eeba81d810fff55f6cfbbacbeb566ee8b39c542b21650137000879294643634",
+  "sha256": "844e642c5e194f58e0fa30d975edf222ba16549f449a51b726377f034640d5c7"
+}

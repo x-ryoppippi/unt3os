@@ -1,6 +1,6 @@
 {
   "ubuntu": {
-    "sha256": "45c4036e2b18e37ea767b178f712cfeb1a81d2ed8ed45ee8f0e9daaa3480fc9e"
+    "sha256": "dc177029d2caa22bd5002d8718f3e7ce9462d96093e3cb50ef0169aceed96113"
   },
   "alpine": {
     "name": "alpine-562fe590.erofs",

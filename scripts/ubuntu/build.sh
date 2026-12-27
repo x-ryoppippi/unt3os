@@ -30,13 +30,18 @@ fi
 init="$repo_root/scripts/ubuntu/kw-init"
 [[ -x "$init" ]] || { printf 'Missing executable init: %s\n' "$init" >&2; exit 1; }
 
-init_digest=$(shasum -a 256 "$init" | awk '{print $1}')
-image_id="ubuntu-${distro_version}-${image_digest:0:16}${init_digest:0:16}"
+node "$repo_root/scripts/fetch-devkit.mjs"
+guest_digest=$(cat "$init" "$repo_root/scripts/devkit/packages.lock" | shasum -a 256 | awk '{print $1}')
+image_id="ubuntu-${distro_version}-${image_digest:0:16}${guest_digest:0:16}"
 uuid=$(printf '%s' "$image_id" | shasum -a 256 | awk '{print substr($1, 1, 8) "-" substr($1, 9, 4) "-" substr($1, 13, 4) "-" substr($1, 17, 4) "-" substr($1, 21, 12)}')
 printf 'ubuntu\n' > "$tmp/kw-distro"
 printf '%s\n' "$image_id" > "$tmp/kw-image"
 
 container_id=$(docker create --platform linux/arm64 --name "$container_name" "$image")
+docker run --rm --network none --platform linux/arm64 \
+  --volume "$repo_root/scripts/devkit:/lock:ro" \
+  --volume "$repo_root/.cache/devkit/debs:/debs:ro" \
+  "$image" /bin/bash /lock/extract.sh | docker cp - "$container_id:/"
 mkdir -p "$tmp/guest/etc"
 printf '127.0.0.1 localhost\n::1 localhost ip6-localhost ip6-loopback\n' > "$tmp/guest/etc/hosts"
 printf 'unt3os\n' > "$tmp/guest/etc/hostname"
@@ -57,7 +62,7 @@ fsck="$nix_store_path/bin/fsck.erofs"
 version=$("$mkfs" -V)
 [[ "$version" == *"1.9.4"* ]] || { printf 'Expected erofs-utils 1.9.4, found %s\n' "$version" >&2; exit 1; }
 
-"$mkfs" --quiet -zzstd,level=15 -T 1798761600 -L kwroot -U "$uuid" --tar=f \
+"$mkfs" --quiet -C65536 -zzstd,level=15 -T 1798761600 -L kwroot -U "$uuid" --tar=f \
   "$tmp/ubuntu.erofs" "$tmp/rootfs.tar"
 "$fsck" "$tmp/ubuntu.erofs"
 mkdir "$tmp/extracted"
@@ -66,6 +71,9 @@ cmp "$init" "$tmp/extracted/usr/local/sbin/kw-init"
 [[ "$(<"$tmp/extracted/usr/lib/kw-distro")" == ubuntu ]]
 [[ "$(<"$tmp/extracted/usr/lib/kw-image")" == "$image_id" ]]
 [[ -x "$tmp/extracted/bin/bash" ]] || { printf 'Ubuntu guest is missing bash\n' >&2; exit 1; }
+for bin in git rg jq python3; do
+  [[ -x "$tmp/extracted/usr/bin/$bin" ]] || { printf 'Missing development tool %s\n' "$bin" >&2; exit 1; }
+done
 cmp "$tmp/guest/etc/hosts" "$tmp/extracted/etc/hosts"
 cmp "$tmp/guest/etc/hostname" "$tmp/extracted/etc/hostname"
 [[ ! -s "$tmp/extracted/etc/resolv.conf" && ! -s "$tmp/extracted/etc/machine-id" ]] || {

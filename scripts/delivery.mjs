@@ -110,7 +110,7 @@ async function readRegularFile(path, label) {
   return readFile(path);
 }
 
-async function loadAssets(root, alpine = PINNED_ALPINE) {
+async function loadAssets(root, alpine, ubuntuSha256) {
   const manifestDirectory = await directoryAt(root, MANIFEST_PATH.slice(0, -1));
   const manifestBytes = await readRegularFile(
     join(manifestDirectory, MANIFEST_PATH.at(-1)),
@@ -123,6 +123,8 @@ async function loadAssets(root, alpine = PINNED_ALPINE) {
   } catch (error) {
     throw new Error("Could not read Ubuntu image manifest: " + error.message, { cause: error });
   }
+
+  if (manifest.sha256 !== ubuntuSha256) throw new Error("Ubuntu image manifest does not match the pinned image");
 
   const imageDirectory = await directoryAt(root, IMAGE_DIRECTORY);
   const assets = new Map();
@@ -191,10 +193,15 @@ async function copyAssets(root, segments, assets) {
   return destination;
 }
 
-export async function deliverAssets({ root = process.cwd(), origin = imageOrigin(), alpine = PINNED_ALPINE } = {}) {
+export async function deliverAssets({
+  root = process.cwd(),
+  origin = imageOrigin(),
+  alpine = PINNED_ALPINE,
+  ubuntuSha256 = pins.ubuntu.sha256,
+} = {}) {
   const normalizedOrigin = imageOrigin(origin);
   const projectRoot = resolve(root);
-  const { manifest, assets } = await loadAssets(projectRoot, validateAlpine(alpine));
+  const { manifest, assets } = await loadAssets(projectRoot, validateAlpine(alpine), ubuntuSha256);
   const remote = normalizedOrigin !== "";
   const destinationSegments = remote
     ? [".cache", "r2", manifest.sha256, "runtime"]

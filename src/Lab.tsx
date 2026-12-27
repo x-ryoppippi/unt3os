@@ -14,6 +14,8 @@ const message = (e: unknown) => e instanceof Error ? e.message : String(e);
 export default function Lab() {
   const [source, setSource] = createSignal<Repro>();
   const [shared, setShared] = createSignal(false);
+  const [fingerprint, setFingerprint] = createSignal("");
+  const [replay, setReplay] = createSignal(false);
   const [dirty, setDirty] = createSignal(false);
   const [status, setStatus] = createSignal("");
   const [error, setError] = createSignal("");
@@ -68,6 +70,8 @@ export default function Lab() {
     setError("");
     setResult(undefined);
     setDirty(false);
+    setFingerprint("");
+    setReplay(false);
     const fragment = location.hash;
     try {
       if (file) {
@@ -78,9 +82,17 @@ export default function Lab() {
         setShared(true);
       } else if (fragment) {
         const value = await decodeRepro(fragment);
-        if (version !== revision) return;
+        const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(fragment));
+        if (version !== revision || fragment !== location.hash) return;
+        const bundled = value.image === example.image && value.script === example.script && value.input === example.input;
+        const key = new Uint8Array(digest).toHex();
+        const approved = value.image === ubuntu.sha256 && history.state?.unt3osReplay === key;
         setSource(value);
-        setShared(true);
+        setShared(!bundled);
+        if (!bundled && value.image === ubuntu.sha256) setFingerprint(key);
+        setReplay(approved);
+        if (bundled) await execute(example);
+        else if (approved) await execute(value);
       } else {
         setSource(example);
         setShared(false);
@@ -88,6 +100,16 @@ export default function Lab() {
       }
     } catch (e) {
       if (version === revision) setError(message(e));
+    }
+  }
+
+  function remember(allowed: boolean) {
+    if (!fingerprint() || dirty()) return;
+    try {
+      history.replaceState({ ...history.state, unt3osReplay: allowed ? fingerprint() : null }, "");
+      setReplay(allowed);
+    } catch {
+      setError("Could not change the reload setting for this history entry.");
     }
   }
 
@@ -185,8 +207,16 @@ export default function Lab() {
               {dirty()
                 ? "Edits stay in this tab. Share a new link or download the JSON to keep your changes."
                 : shared()
-                  ? "Shared code. Read the script and input before running. Nothing from this link has run automatically."
+                  ? replay()
+                    ? "You enabled automatic runs for this exact link in this tab."
+                    : "Shared code. Review the script and input before running it in a fresh guest."
                   : "Example · Kai and kai count as two people. Change key = $0 to key = tolower($0) and run the check again."}
+              <Show when={fingerprint() && !dirty() && (result() || replay())}>
+                <label class="lab-replay">
+                  <input type="checkbox" checked={replay()} onChange={e => remember(e.currentTarget.checked)} />
+                  Run this exact link on reload in this tab
+                </label>
+              </Show>
               <Show when={value().image !== ubuntu.sha256}>
                 <strong> This example used a different Ubuntu image. Results may differ.</strong>
               </Show>

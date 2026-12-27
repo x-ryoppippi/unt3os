@@ -1,4 +1,6 @@
 import { expect, test } from "@playwright/test";
+import { encodeRepro } from "../src/repro";
+import images from "../scripts/images.json" with { type: "json" };
 import { randomBytes } from "node:crypto";
 
 test("opens a failing example, compresses a script and input, and waits for consent in another tab", async ({ page, context }) => {
@@ -86,4 +88,45 @@ test("keeps a script's exit status if it generates a binary report and can stop 
   await page.getByRole("button", { name: "Run in Ubuntu" }).click();
   await expect(output).toContainText("recovered");
   await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
+test("reload permission stays with one history entry and the exact approved example", async ({ page, context }) => {
+  const script = "head -n 1 input.txt";
+  const link = async (input: string) => "/repro" + await encodeRepro({ script, input, image: images.ubuntu.sha256 });
+  const url = await link("approved");
+  await page.goto(url);
+  const replay = page.getByRole("checkbox", { name: "Run this exact link on reload in this tab" });
+  const output = page.getByRole("region", { name: "Run result" });
+  await expect(replay).toHaveCount(0);
+  await page.getByRole("button", { name: "Run in Ubuntu" }).click();
+  await expect(output).toContainText("approved");
+  await replay.check();
+  await page.reload();
+  await expect(output).toContainText("approved");
+  await expect(replay).toBeChecked();
+
+  const other = await context.newPage();
+  await other.goto(url);
+  await expect(other.locator(".lab-result")).toContainText("Run the script");
+  await other.close();
+  await replay.uncheck();
+  await page.reload();
+  await expect(output).toContainText("Run the script");
+  await page.getByRole("button", { name: "Run in Ubuntu" }).click();
+  await replay.check();
+  await page.evaluate(changed => history.replaceState(history.state, "", changed), await link("edited"));
+  await page.reload();
+  await expect(page.getByLabel("input.txt")).toHaveValue("edited");
+  await expect(output).toContainText("Run the script");
+});
+
+test("an exact copy of the bundled example opens with its failing report", async ({ page }) => {
+  await page.goto("/repro");
+  await expect(page.locator(".lab-result")).toContainText("Exit 1");
+  await page.getByRole("button", { name: "Share repro" }).click();
+  const url = await page.getByLabel("Reproduction link").inputValue();
+  await page.goto("about:blank");
+  await page.goto(url);
+  await expect(page.locator(".lab-result")).toContainText("Exit 1");
+  await expect(page.frameLocator("iframe").locator("body")).toContainText("Check failed");
 });

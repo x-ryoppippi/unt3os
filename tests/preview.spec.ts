@@ -2,6 +2,9 @@ import { expect, test } from "@playwright/test";
 
 test("renders a guest report, then previews edited HTML without active content", async ({ page }) => {
   await page.goto("/");
+  await expect(page.locator("footer .state")).toHaveText("Running", { timeout: 30_000 });
+  await expect(page.getByTitle("Guest output")).toHaveCount(0);
+  await page.getByRole("button", { name: "View report" }).click();
   const frame = page.frameLocator('iframe[title="Guest output"]');
   await expect(frame.getByRole("heading", { name: "Workspace report" })).toBeVisible();
   await expect(frame.locator("body")).toContainText("Ubuntu 26.04");
@@ -39,6 +42,7 @@ test("renders a guest report, then previews edited HTML without active content",
 
 test("a pinned HTML preview keeps saved edits but drops discarded drafts", async ({ page }) => {
   await page.goto("/");
+  await page.getByRole("button", { name: "View report" }).click();
   const frame = page.frameLocator('iframe[title="Guest output"]');
   await expect(frame.getByRole("heading", { name: "Workspace report" })).toBeVisible();
   await page.getByRole("button", { name: "New file", exact: true }).click();

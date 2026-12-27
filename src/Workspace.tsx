@@ -132,8 +132,6 @@ export function Workspace(props: {
         await restoreScreen(terminal, restored);
         lifetime.signal.throwIfAborted();
       } else {
-        if (matchMedia("(min-width: 1031px)").matches) await showReport();
-        lifetime.signal.throwIfAborted();
         terminal.write(banner(guest.system, terminal.cols));
       }
       void refresh();

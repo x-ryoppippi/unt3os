@@ -1,4 +1,6 @@
 import { guestOperations } from "./guestOperations";
+import { runOpenCode, type AgentRun } from "./agentRun";
+import launcher from "../guest/opencode.py?raw";
 import { agentMemoryMiB, diskProfile, memoryMiB, memoryFallbackMiB } from "./snapshot";
 import { loadDisk, type DiskProfile } from "./images";
 import kernelUrl from "unkernel/unkernel.wasm?url";
@@ -23,6 +25,7 @@ export interface GuestCommands {
 export interface Guest extends GuestCommands {
   system: string;
   profile: DiskProfile;
+  runAgent?(run: AgentRun): Promise<void>;
   snapshot(request: AbortSignal): Promise<KernelSnapshot>;
   shell(cols: number, rows: number): Promise<Pty>;
 }
@@ -59,6 +62,7 @@ async function initialise(vm: WorkerKernel, contents: Contents, signal: AbortSig
     "/usr/local/bin/unt3os": tools,
     "/workspace/AGENTS.md": agentGuide,
     "/usr/local/lib/unt3os/project.py": project,
+    "/usr/local/lib/unt3os/opencode.py": launcher,
   } : contents === "demo" ? seed : { "/usr/local/bin/unt3os": tools };
   for (const [path, input] of Object.entries(files)) {
     const saved = await vm.exec("/bin/sh", ["-c", 'cat > "$1"', "seed", path], { ...root, input, signal });
@@ -112,6 +116,9 @@ export async function createGuest(
     const combined = (request?: AbortSignal) => request ? AbortSignal.any([signal, request]) : signal;
     return {
       system, profile,
+      runAgent: profile === "agent" ? run => command(() => runOpenCode(vm, {
+        ...run, signal: combined(run.signal),
+      })) : undefined,
       async snapshot(request) {
         const active = combined(request);
         active.throwIfAborted();

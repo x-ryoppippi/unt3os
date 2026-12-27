@@ -7,6 +7,7 @@ import {
   Play, RefreshCw, RotateCcw, Save, SquareTerminal, WifiOff, X, Zap,
 } from "@lucide/solid";
 import { Preview, type Output } from "./Preview";
+import { AgentTools } from "./AgentTools";
 import { Terminal } from "./Terminal";
 import { type Guest, type Image, images, createGuest } from "./guest";
 import { listFiles, readText, saveText, type WorkspaceFile } from "./files";
@@ -331,6 +332,15 @@ export function Workspace(props: { name: string; image: Image; active: boolean; 
         <span><Cpu />{images[props.image]}</span>
         <span class="wide">{dimensions()}</span>
         <div class="spacer" />
+        <Show when={props.active && available() && guest}>{instance =>
+          <AgentTools name={props.name} guest={instance()} busy={() => working() || busy() || reporting() || changed()}
+            updated={request => {
+              void refresh();
+              if (request.kind === "write" && doc()?.name === request.name && !changed()) {
+                setDoc({ name: request.name, saved: request.text, text: request.text });
+              }
+            }} />
+        }</Show>
         <span class="wide"><WifiOff />Network off</span>
         <span><HardDrive />Temporary</span>
         <button aria-label="Restart workspace" title="Restart workspace" onClick={props.restart}><RotateCcw /><span>Restart</span></button>

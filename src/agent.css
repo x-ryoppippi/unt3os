@@ -1,0 +1,6 @@
+.agent-notice { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 16px; color: var(--active); }
+.agent-review { width: min(680px, 92vw); }
+.agent-review pre { font: 13px/1.5 var(--mono); background: #101216; max-height: 50vh; padding: 16px; border-radius: 8px; margin: 16px 0; }
+.agent-actions { display: flex; justify-content: flex-end; gap: 12px; }
+dialog .agent-actions button { width: auto; padding: 8px 14px; margin: 0; font-size: 13px; }
+footer dialog { color: var(--fg); }

@@ -1,28 +1,67 @@
 # unt3os
 
-Open an Ubuntu shell in a browser tab, download a running workspace as a file, or give someone a link to a bug they can reproduce. No account, Linux install or hosted execution service is needed to use a deployed copy.
+**Give OpenCode its own Ubuntu PC in a Chrome tab.** Let it run as root, watch it change your project, then keep the patch or rewind the whole guest. Your home directory stays outside.
 
-![The unt3os workbench with its Ubuntu terminal, file explorer and machine controls](docs/workbench.png)
+[Start the app](#run-locally) and open [Agent PC](http://127.0.0.1:5213/agent). **Try sample** gives you a small Python project. You can explore the machine and duplicate a live process immediately. To run OpenCode, you also need [a local Ollama model](#let-opencode-work).
 
-**Try a live snapshot.** [Start the app](#run-locally), open [the workbench](http://127.0.0.1:5213/) and run `unt3os demo`. Choose **Duplicate** at the prompt. Type `fix` in the copy, switch back using the workspace name and type `keep` in the original. The same process ID now shows a passing and a failing check.
+![An unt3os Agent PC showing the sample patch and its test before and after a manual fix](docs/agent-pc.png)
 
-## What is t3os?
+## Why build this?
 
-[t3os](https://github.com/pingdotgg/t3os) turns a spare PC into a dedicated Ubuntu 26.04 machine for coding agents. An agent can install a missing tool without waiting for someone to type a sudo password. Each session can use its own screen, so two agents can test a UI without fighting over the mouse. The [design notes](https://github.com/pingdotgg/t3os/blob/main/docs/why.md) explain how the machine recovers from a crash and why private files belong elsewhere.
+[t3os](https://github.com/pingdotgg/t3os) turns a spare PC into a dedicated Ubuntu machine for coding agents. Its [design notes](https://github.com/pingdotgg/t3os/blob/main/docs/why.md) describe why agents should have a computer of their own. They need room to install tools, run tests and get things wrong without taking over the computer you use every day.
 
-## Why run this in a tab?
+My PC was still in boxes. Could I try the same idea in a browser? While trying it, I found a use for a PC that fits in a tab. I could fork a running shell, let the agent work on one copy and keep the original around for comparison. I could also take the patch home without giving the agent a path back into my checkout.
 
-Imagine an agent reports that your release script picks v1.9 over v1.10. With unt3os it can give you a link to the failing check. Read the script, run it in Ubuntu, add `-V` to `sort` and send back a passing link. The original link still reproduces the bug. You can check the result without access to the agent's PC.
+### What runs where?
 
-unt3os is an independent browser project inspired by t3os. [Unkernel](https://github.com/pithings/unkernel) runs our ARM64 Ubuntu build in a Web Worker. The upstream t3os installer and T3 Code are separate. The workbench gives you root inside the guest, with no host mounts or guest internet access.
+| Part | Role |
+| --- | --- |
+| [Unkernel](https://github.com/pithings/unkernel) | Runs ARM64 Linux in a browser Web Worker. It provides the kernel, terminal sessions, host commands and machine snapshots. |
+| [t3os](https://github.com/pingdotgg/t3os/blob/main/stick/README.md) | The reference for a dedicated agent computer, preinstalled development tools, non-interactive administration and [limits for large projects](guest/agent-setup.sh). |
+| unt3os | Boots an independent Ubuntu 26.04 ARM64 build. Adds the agent tools, ZIP import, a local model connection for one run, an automatic checkpoint, an activity feed and Git patch export. |
+| OpenCode and Ollama | OpenCode runs as **guest root**. The browser relays approved chat requests to Ollama on the computer running the browser. Ollama runs the model. |
+
+The t3os installer targets a dedicated x86-64 PC. This browser experiment uses a terminal, an isolated filesystem and guest loopback. It leaves out per-agent graphical desktops, persistent services, remote access, general internet access and recovery after a host reboot. A tab can be suspended or discarded. Use a dedicated PC or a VM for unattended work.
+
+## Let OpenCode work
+
+1. In [Agent PC](http://127.0.0.1:5213/agent), choose **Try sample**. Run `cd project` and `python3 test.py` in the terminal. The code counts items instead of adding prices. For a basket containing 2 and 5 the test sees 2 where it expects 7.
+2. Start [Ollama](https://docs.ollama.com/faq) on the computer running Chrome. Enter the exact name of an installed, tool-capable local chat model from `ollama list`. No server keys or sign-in are needed. Model installation is separate.
+3. Read the sample task. Choose **Run OpenCode**, check the permission prompt, then **Allow this run**. The browser checks the model, takes a checkpoint in memory, fetches OpenCode on demand and starts it inside this guest. First use can take several minutes.
+4. Read the activity and run `python3 test.py` again yourself. **Review patch** compares the project with the imported version. In a successful run the test prints `PASS  3 baskets` and `cart.py` returns `sum(items)`. Check what actually changed before using the patch.
+5. Choose **Duplicate** after the run to keep a copy of the result. Use the workspace menu to switch back to the original and choose **Rewind**. Its old test fails again. The copy still has the fix. Try setting `attempt=1` in the shell before the run and `attempt=2` afterwards. Rewind restores the original shell variable too.
+
+### Bring your own project
+
+In a trusted local Git checkout, choose a fresh output path and make a ZIP of the files in the commit. Inspect it for secrets first.
+
+```sh
+git archive --format=zip -o project.zip HEAD
+```
+
+Choose **Import ZIP** in a fresh Agent PC. The guest extracts the selected archive into `/workspace/project` and records its own Git baseline. The archive omits local history and uncommitted changes. The importer limits archives to 8 MiB compressed, 24 MiB expanded and 1,000 files. It rejects unsafe paths, symlinks, Git metadata and common credential filenames. Filename checks cannot detect every secret.
+
+After a run, **Review patch → Download patch** saves a Git patch of up to 8 MiB. It includes committed changes and new non-ignored files relative to the guest baseline. The preview escapes control characters and the download keeps the original bytes. Guest root can change Git metadata or produce misleading output. Review files and changes independently in a disposable checkout. `git apply --check path/to/change.patch` checks applicability without applying it. The app never applies a patch to the host.
+
+### Model permissions
+
+- Only approve projects and snapshots you trust. OpenCode can run arbitrary commands in the guest without further prompts. Every process **in that guest** can send prompts, project data or tool output through the model connection for the duration of the run.
+- The browser contacts `http://127.0.0.1:11434` only after approval. It uses [model metadata](https://docs.ollama.com/api/show) and [chat completions](https://docs.ollama.com/api/openai-compatibility) without credentials or redirects. It rejects cloud model names and models reported as remote. Use a trusted local server. For an additional restriction, set `OLLAMA_NO_CLOUD=1` when starting Ollama. See the [Ollama FAQ](https://docs.ollama.com/faq).
+- A hosted origin may need Chrome’s local network permission and explicit permission in Ollama’s `OLLAMA_ORIGINS`. Prefer loopback for local use. Allow only the exact app origin you trust and keep Ollama bound to loopback.
+- Runs allow up to 32 serial chat requests and 15 minutes. Each request allows 120 seconds, 512 KiB of input and 1 MiB of output. Stopping the run, switching workspaces or closing the page revokes access. Stop can leave partial changes. Rewind discards all guest changes since the checkpoint, including your own.
+- Each new checkpoint replaces the previous one. A duplicate or downloaded machine contains the guest at capture time. It does not carry the in-memory rewind point or permission to use the model.
+
+## Other ways to use the workbench
+
+![The lighter workbench with its Ubuntu terminal, file explorer and machine controls](docs/workbench.png)
+
+**Try a live snapshot without a model.** Open [the workbench](http://127.0.0.1:5213/) and run `unt3os demo`. Choose **Duplicate** at the prompt. Type `fix` in the copy, switch back using the workspace name and type `keep` in the original. The same process ID now shows a passing and a failing check.
 
 | Task | Where it fits |
 | --- | --- |
 | Hand a small regression to someone reading an issue | **Repro lab** shares a script, input and image identity. The recipient needs only a compatible browser. |
-| Try an agent's shell commands without sharing a home directory | **Workbench** opens a temporary root shell, a file editor and a sandboxed view of HTML generated inside the guest. |
-| Try two fixes from the same running process | **Duplicate** continues from the same point in an independent guest. **Save machine** lets you return to that point later. |
+| Try commands without sharing a home directory | **Workbench** includes a temporary root shell, a file editor and a sandboxed view of HTML generated inside the guest. |
 | Check shell portability | **More actions → Compare shells** runs one script under Dash and Bash in separate Ubuntu guests and shows both outputs and exit statuses. |
-| Keep a checkout alive overnight, sign in to cloud services, use hardware or run a full desktop | A dedicated t3os machine or a persistent VM such as UTM is a better fit. Tabs can be suspended or closed. |
 
 ## Run locally
 
@@ -33,15 +72,17 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Open [the workbench](http://127.0.0.1:5213/). Use a recent Chromium browser with WebAssembly JSPI, shared memory and cross-origin isolation. Serve over HTTPS or loopback. HTML previews also require the HTML Sanitizer API. A plain server without the isolation headers will not boot the guest.
+Open [Agent PC](http://127.0.0.1:5213/agent) or [the lighter workbench](http://127.0.0.1:5213/). Use a recent Chromium browser with WebAssembly JSPI, shared memory and cross-origin isolation. Serve over HTTPS or loopback. HTML previews also require the HTML Sanitizer API. A plain server without the isolation headers will not boot the guest.
 
-- `pnpm image` rebuilds Ubuntu and prepares its image chunks. `pnpm assets` can reuse verified local inputs.
+- `pnpm image` rebuilds both Ubuntu disks, prepares their chunks and fetches the verified OpenCode package. `pnpm assets` can reuse verified local inputs.
 - `pnpm build` type-checks, bundles the app and prepares a static `dist/` with notices.
 - `pnpm preview` runs that build under local Wrangler. Use the loopback URL it prints.
 
 ### Inside Ubuntu
 
-The Ubuntu image includes Git, ripgrep, jq and Python 3 with its standard library. The builder verifies each Ubuntu archive against [the package lock](scripts/devkit/packages.lock) before an offline container extracts it. It checks an ARM64 base image pinned by digest, fixes the filesystem timestamp, then verifies the finished EROFS disk against [its SHA-256](scripts/images.json). The additional packages are extracted without maintainer scripts. The base package database does not track them. Use `unt3os doctor --json` to see the commands present.
+Both profiles include Git, ripgrep, jq and Python 3. Agent PC also includes Node.js, GCC, Make, SQLite, fd and tmux. Use `node --jitless` in the guest and a single build job for larger projects. Agent PC sets the shell and agent file descriptor limit to 65,536, the per-user inotify watch limit to 524,288, the instance limit to 1,024 and the memory map limit to 1,048,576. Check them with `ulimit -n` and `cat /proc/sys/fs/inotify/max_user_watches`.
+
+The builder verifies each Ubuntu archive against the [workbench lock](scripts/devkit/packages.lock) or [Agent PC lock](scripts/devkit/agent.lock) before an offline container extracts it. It checks an ARM64 base image pinned by digest, fixes the filesystem timestamp, then verifies the finished EROFS disk against [its SHA-256](scripts/images.json). The additional packages are extracted without maintainer scripts. The base package database does not track them. Use `unt3os doctor --json` to see the commands present.
 
 Try a local review cycle in a fresh Ubuntu workspace.
 
@@ -102,11 +143,11 @@ The default link points to the local development server. Use the HTTPS origin of
 
 ## Workbench and agents
 
-Repro lab, Compare shells and the workspace file editor use [Pierre Highlights](https://diffs.com/highlights) to colour code in the native text area. The browser loads the bundled lexers on demand, with no external highlighting service. Shell, Python, JSON, Markdown, HTML, CSS, JavaScript, TypeScript and diff files are supported. Unrecognised files, large or dense scripts and browsers without native text ranges keep plain text editing. Highlighting does not run the code. Review a shared script and its input before choosing **Run in Ubuntu**.
+The Agent PC patch view, Repro lab, Compare shells and the workspace file editor use [Pierre Highlights](https://diffs.com/highlights) to colour code in the native text area. The browser loads the bundled lexers on demand, with no external highlighting service. Shell, Python, JSON, Markdown, HTML, CSS, JavaScript, TypeScript and diff files are supported. Unrecognised files, large or dense scripts and browsers without native text ranges keep plain text editing. Highlighting does not run the code. Review a shared script and its input before choosing **Run in Ubuntu**.
 
-Each guest requests 512 MiB of memory. If the browser cannot allocate it, Unkernel can start with 384, 256, 192, 128, 96 or 64 MiB. Restoring a snapshot needs the original allocation. Start with `unt3os doctor --json` to check tools and permissions. Change `hello.sh`, save it and choose **Run tests**. The test reads the saved guest file. **View report** runs `sh report.sh` on demand and displays its HTML. The editor can also preview a standalone `.html` file. Choose the workspace name to switch, close or create a workspace. Up to three workspaces can stay open. **Compare shells** uses two additional short-lived guests.
+Agent PC allocates 1 GiB of guest memory. The standard workbench requests 512 MiB. If the browser cannot allocate 512 MiB, Unkernel can start with 384, 256, 192, 128, 96 or 64 MiB. Restoring a snapshot needs the original allocation. Start with `unt3os doctor --json` to check tools and permissions. Change `hello.sh`, save it and choose **Run tests**. The test reads the saved guest file. **View report** runs `sh report.sh` on demand and displays its HTML. The editor can also preview a standalone `.html` file. Choose the workspace name to switch, close or create a workspace. Up to three workspaces can stay open. **Compare shells** uses two additional short-lived guests.
 
-[WebMCP](https://developer.chrome.com/docs/ai/webmcp/updates) is optional and experimental. In a compatible browser, **Agent tools → Enable tools** registers four tools for the active workspace. The page exposes no HTTP MCP endpoint and does not start a model. A compatible browser agent is needed to use the bridge.
+[WebMCP](https://developer.chrome.com/docs/ai/webmcp/updates) is optional and experimental. In the standard workbench on a compatible browser, **Agent tools → Enable tools** registers four tools for the active workspace. The page exposes no HTTP MCP endpoint and does not start a model. A compatible browser agent is needed to use the bridge.
 
 | Tool | Input | Behaviour |
 | --- | --- | --- |
@@ -119,7 +160,7 @@ Reads are enabled until disconnected. A write or run needs approval each time. S
 
 ### Boundaries
 
-- Guests have no host directory mounts, forwarded credentials, bridged guest networking or persistent disk. The browser fetches static assets. Root can alter the entire guest. A fresh guest is not a security guarantee against hostile code.
+- Guests have no host directory mounts, forwarded credentials, bridged guest networking or persistent disk. The browser fetches static assets and can relay approved model messages for Agent PC. Root can alter the entire guest. A fresh guest is not a security guarantee against hostile code.
 - Work is temporary. Download a snapshot or individual text files before restarting, closing a workspace or leaving the page. The editor supports up to 200 regular files directly in `/workspace`, each up to 128 KiB. It preserves LF and CRLF files and rejects mixed line endings or isolated carriage returns. The editor waits for a save to finish before switching to the terminal. Editor and WebMCP saves check for changes when reading the file and again before replacing it. Concurrent shell writes are not locked. If a background job edits the file, reopen it to refresh the editor and preview.
 - Previews use a restricted HTML element list and an opaque sandboxed iframe with a separate content policy. Only static markup and inline styles are intended to work. External resources, navigation elements and scripts are excluded.
 - Browser scheduling, RAM, WebAssembly emulation and ARM64 compatibility all affect usability. There is no promise of faster builds than a native VM.
@@ -128,9 +169,15 @@ Reads are enabled until disconnected. A write or run needs approval each time. S
 
 The UI uses Solid 2 and TanStack Router. A browser Web Worker runs the Unkernel WASM. [Cloudflare static assets](https://developers.cloudflare.com/workers/static-assets/) serve the application without an application Worker script or backend API. Keep `_headers` and SPA routing intact on a dedicated origin.
 
-The default build serves the Ubuntu disk from the app origin. Ubuntu is divided into 4 MiB content-addressed blocks, below the [25 MiB static asset limit](https://developers.cloudflare.com/workers/platform/limits/). On first boot the browser downloads the image, checks its integrity and constructs a local Blob for range reads. Ubuntu currently weighs 83.3 MB across 20 blocks. The browser also fetches the shared Unkernel runtime. No remote Range endpoint is needed.
+The default build serves content-addressed files from the app origin in 4 MiB chunks, below the [25 MiB static asset limit](https://developers.cloudflare.com/workers/platform/limits/). The browser downloads the selected disk, checks its integrity and constructs a local Blob for range reads. It also fetches the shared Unkernel runtime. No remote Range endpoint is needed.
 
-When Cache Storage is available, the page stores just the original read-only image blocks in `unt3os-images-v1`. It verifies each block against SHA-256 before reuse and replaces missing or stale blocks. A guest’s changes stay in memory. Browser eviction, private browsing and storage limits can cause a new download. The [R2 guide](docs/r2.md) covers serving the image from a public custom domain, CORS, caching and staging. This is optional.
+| Asset | First use | Bytes | Chunks |
+| --- | --- | ---: | ---: |
+| Workbench Ubuntu | Workbench, Compare shells or running a repro | 83,316,736 | 20 |
+| Agent PC Ubuntu | Opening an Agent PC | 195,502,080 | 47 |
+| OpenCode 2.6.7 for Linux ARM64 | Authorised run after local model and checkpoint checks | 126,946,683 | 31 |
+
+When Cache Storage is available, the page stores the original disk and CLI archive blocks in `unt3os-images-v1`. It verifies each block against SHA-256 before reuse and replaces missing or stale blocks. A guest’s changes stay in memory. Browser eviction, private browsing and storage limits can cause a new download. The [R2 guide](docs/r2.md) covers serving the image from a public custom domain, CORS, caching and staging. This is optional.
 
 ```sh
 pnpm build
@@ -149,7 +196,13 @@ pnpm test
 pnpm run test:webmcp
 ```
 
-The default suite runs unit tests, a production build and isolated Chromium tests against local Wrangler. The WebMCP tests need an installed Google Chrome with the experimental API. They launch a temporary profile with experimental flags. To exercise the R2 path without uploading data, use a separate build and the fixture origin below.
+The default suite runs unit tests, a production build and isolated Chromium tests against local Wrangler. The WebMCP tests need an installed Google Chrome with the experimental API. They launch a temporary profile with experimental flags. Agent PC tests intercept model requests by default. To run the full agent with the synthetic basket, first build the app, then supply the name of an installed local model. This opt-in test runs OpenCode as guest root and can take several minutes.
+
+```sh
+UNT3OS_TEST_LOCAL_MODEL=your-local-model pnpm exec playwright test tests/agent-real.spec.ts
+```
+
+To exercise the R2 path without uploading data, use a separate build and the fixture origin below.
 
 ```sh
 UNT3OS_IMAGE_ORIGIN=https://images.example.test pnpm build

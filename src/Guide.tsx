@@ -1,6 +1,6 @@
 import { useNavigate } from "@tanstack/solid-router";
 import { onSettled } from "solid-js";
-import { ArrowDownToLine, CopyPlus, FlaskConical, SquareTerminal, X } from "@lucide/solid";
+import { ArrowDownToLine, Bot, CopyPlus, FlaskConical, SquareTerminal, X } from "@lucide/solid";
 
 export function Guide() {
   let dialog!: HTMLDialogElement;
@@ -17,10 +17,17 @@ export function Guide() {
         <h2 id="guide-title">Workspace guide</h2>
         <button class="icon" aria-label="Close guide" onClick={close}><X /></button>
       </div>
-      <p>Each workspace runs Ubuntu in its own browser worker. You have root access inside the guest, with no host mounts or guest internet access.</p>
+      <p>t3os gives a coding agent its own Ubuntu PC. With unt3os, you can try that idea in a tab. The agent gets root inside a separate Linux guest. Your computer’s folders stay outside.</p>
+      <h3><Bot />Give OpenCode a project</h3>
+      <ol>
+        <li>Open <a href="/agent" target="_blank" rel="noopener noreferrer">Agent PC</a> and choose <strong>Try sample</strong>. In the terminal, run <code>cd project</code>, then <code>python3 test.py</code>. The basket total is wrong.</li>
+        <li>Enter a local model from <code>ollama list</code> that supports tools. Read the task and choose <strong>Run OpenCode</strong>. Check what the guest can send to Ollama before you approve.</li>
+        <li>Run the test again. <strong>Review patch</strong> shows what changed. <strong>Duplicate</strong> keeps a working copy so you can switch back and <strong>Rewind</strong> the original, including its shell and running programs.</li>
+      </ol>
+      <p>OpenCode runs inside the guest. Ollama runs on your computer. Only use projects and snapshots you trust. During a run, any program in this guest can send data to the selected model.</p>
       <h3><CopyPlus />Try a live snapshot</h3>
       <ol>
-        <li>Run <code>unt3os demo</code> in a fresh terminal. It picks the wrong release and waits for your answer.</li>
+        <li>In the <a href="/" target="_blank" rel="noopener noreferrer">workbench</a>, run <code>unt3os demo</code> in a fresh terminal. It picks the wrong release and waits for your answer.</li>
         <li>Choose <strong>Duplicate</strong> before answering. Both terminals are now waiting at the same prompt.</li>
         <li>Type <code>fix</code> in the copy. Switch back using the workspace name and type <code>keep</code>. The same process now finishes two ways.</li>
       </ol>
@@ -34,7 +41,7 @@ export function Guide() {
       <p>Use <strong>Agent tools</strong> to connect a compatible WebMCP client with your permission. You supply the agent.</p>
       <h3>What is t3os?</h3>
       <p>t3os turns a spare PC into a dedicated Ubuntu machine for coding agents. Each session can have its own screen, and agents can install tools without waiting for a sudo password.</p>
-      <p>unt3os is an independent project inspired by t3os. It runs its own Ubuntu build on Unkernel so you can check an agent’s work in a tab without access to its PC.</p>
+      <p>unt3os is an independent project built on Unkernel. Agent PC brings selected tools and system limits from t3os to an ARM64 Ubuntu terminal. It runs while the tab is active. Save your work before leaving.</p>
     </dialog>
   );
 }

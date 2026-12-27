@@ -64,5 +64,5 @@ export async function loadDisk(signal: AbortSignal, progress: (percent: number) 
   // A Blob gives the SDK byte ranges without a Cloudflare Worker or a network-facing guest.
   const url = URL.createObjectURL(new Blob(parts));
   signal.addEventListener("abort", () => URL.revokeObjectURL(url), { once: true });
-  return { kind: "http", url, readOnly: true };
+  return { kind: "http", url, readOnly: true, sha256: ubuntu.sha256 };
 }

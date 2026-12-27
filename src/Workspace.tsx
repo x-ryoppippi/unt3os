@@ -37,6 +37,7 @@ export function Workspace(props: {
   active: boolean;
   restored?: RestoredWorkspace;
   snapshot?: SnapshotIntent;
+  saveMachine: () => void;
   closeSnapshot: () => void;
   resume: (restored: RestoredWorkspace) => void;
   restart: () => void;
@@ -326,7 +327,7 @@ export function Workspace(props: {
                 <Show when={/\.html?$/i.test(doc()?.name ?? "")}><button class="icon" aria-label="Preview HTML" title="Preview HTML" onClick={() => { setFullscreen(false); setPreview({ name: doc()!.name, html: doc()!.saved }); }}><Eye /></button></Show>
                 <Show when={doc()?.name.endsWith(".sh")}><button class="icon" aria-label="Compare this script" title="Compare this script in two fresh guests" onClick={() => props.compare(doc()!.text)}><Columns2 /></button></Show>
                 <button class="icon" aria-label="Download file" title="Download file" onClick={download}><ArrowDownToLine /></button>
-                <button class="save" title="Save file" disabled={!changed() || busy()} onClick={() => void save()}><Save />Save</button>
+                <button class="save" disabled={!changed() || busy()} onClick={() => void save()}><Save />Save file</button>
               </>
             }>
               <button class="icon" title="Clear terminal" aria-label="Clear terminal" onClick={() => { terminal.clear(); terminal.focus(); }}><Eraser /></button>
@@ -392,9 +393,11 @@ export function Workspace(props: {
             }} />
         }</Show>
         <span class="wide"><WifiOff />Network off</span>
-        <span class={["storage", { exported: !!exported() }]} role="status">
+        <span class="storage" role="status">
           <HardDrive />
-          <Show when={exported()} fallback="In memory">{time => <span>Download started<span class="wide"> at {time()}</span></span>}</Show>
+          <Show when={exported()} fallback={<button onClick={props.saveMachine}>Save before reloading</button>}>
+            {time => <span>Download started<span class="wide"> at {time()}</span></span>}
+          </Show>
         </span>
         <button aria-label="Restart workspace" title="Restart workspace" onClick={props.restart}><RotateCcw /><span>Restart</span></button>
       </footer>

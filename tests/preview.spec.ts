@@ -50,7 +50,7 @@ test("a pinned HTML preview keeps saved edits but drops discarded drafts", async
   await page.getByRole("button", { name: "Create file" }).click();
   const editor = page.getByRole("textbox", { name: "File contents" });
   const preview = page.getByRole("button", { name: "Preview HTML" });
-  const save = page.getByRole("button", { name: "Save", exact: true });
+  const save = page.getByRole("button", { name: "Save file", exact: true });
 
   await editor.fill("<h1>First draft</h1>");
   await preview.click();

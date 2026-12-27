@@ -40,6 +40,9 @@ test("switching between the desktop and phone keeps the terminal usable and the 
 test("a narrow screen keeps the file actions, editor and duplicate accessible", async ({ page }) => {
   await start(page, 320);
   await expect(button(page, "Open machine")).toHaveText("Open");
+  await expect(button(page, "Duplicate workspace")).toHaveText("Duplicate");
+  await expect(button(page, "Switch workspace: playground")).toBeVisible();
+  await expect(page.locator(".terminal-host")).toContainText("/workspace");
   await expect(button(page, "Save machine")).toBeVisible();
   await fits(page);
   await button(page, "Toggle explorer").click();
@@ -47,8 +50,9 @@ test("a narrow screen keeps the file actions, editor and duplicate accessible", 
   await expect(page.getByRole("textbox", { name: "File contents" })).toBeVisible();
   await fits(page);
   await button(page, "Terminal").click();
-  await button(page, "Save machine").click();
+  await button(page, "Save before reloading").click();
   await expect(page.getByRole("dialog")).toContainText("playground.unt3os");
+  await expect(page.getByRole("dialog")).toContainText("never uploads");
   await fits(page);
   const download = page.waitForEvent("download");
   await button(page, "Download snapshot").click();
@@ -58,7 +62,6 @@ test("a narrow screen keeps the file actions, editor and duplicate accessible", 
   await page.setViewportSize({ width: 761, height: 820 });
   await fits(page);
   await page.setViewportSize({ width: 320, height: 812 });
-  await button(page, "More actions").click();
   await button(page, "Duplicate workspace").click();
   await expect(button(page, "Switch workspace: playground copy")).toBeVisible();
   await expect(page.locator(".workspace:visible footer .state")).toHaveText("Running");

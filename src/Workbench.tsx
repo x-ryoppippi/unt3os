@@ -91,10 +91,7 @@ function Workbench() {
     dialog.close();
   }
 
-  function duplicate() {
-    actions.hidePopover();
-    if (!full()) setIntent("duplicate");
-  }
+  const saveMachine = () => setIntent("save");
 
   return (
     <div class="workbench">
@@ -130,13 +127,12 @@ function Workbench() {
         <button class="guide-link open-machine" aria-label="Open machine" title={limitHint() ?? "Open a .unt3os snapshot"}
           disabled={full()} onClick={() => picker.click()}><FolderOpen />Open</button>
         <button class="guide-link duplicate-machine" aria-label="Duplicate workspace" disabled={full()}
-          title={limitHint() ?? "Make an independent copy of this running machine"} onClick={duplicate}><CopyPlus />Duplicate</button>
-        <button class="primary save-machine" aria-label="Save machine" onClick={() => setIntent("save")}>
+          title={limitHint() ?? "Make an independent copy of this running machine"} onClick={() => setIntent("duplicate")}><CopyPlus />Duplicate</button>
+        <button class="primary save-machine" aria-label="Save machine" onClick={saveMachine}>
           <ArrowDownToLine /><span>Save<span class="long-label"> machine</span></span>
         </button>
         <button class="icon more" popovertarget="more-actions" aria-label="More actions" title="More actions"><Ellipsis /></button>
         <div ref={actions} id="more-actions" class="menu tools-menu" popover="auto">
-          <button class="compact-duplicate" disabled={full()} title={limitHint()} onClick={duplicate}><CopyPlus />Duplicate workspace</button>
           <a class="compact-repro" href="/repro" target="_blank" rel="noopener noreferrer" aria-label="Open repro lab"
             onClick={() => actions.hidePopover()}><FlaskConical />Repro lab<ArrowUpRight /></a>
           <button onClick={() => { actions.hidePopover(); setComparison({}); }}><Columns2 />Compare shells</button>
@@ -147,7 +143,7 @@ function Workbench() {
         <Workspace name={session.name} active={session === active()} restored={session.restored}
           restart={() => restart(session)} compare={script => setComparison({ script })}
           snapshot={session === active() ? intent() : undefined}
-          closeSnapshot={() => setIntent(undefined)} resume={resume} />
+          saveMachine={saveMachine} closeSnapshot={() => setIntent(undefined)} resume={resume} />
       }</For>
       <Show when={comparison()}>{initial =>
         <Compare initial={initial().script} close={() => setComparison(undefined)} />

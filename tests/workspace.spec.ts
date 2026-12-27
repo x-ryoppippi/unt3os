@@ -25,7 +25,7 @@ async function editHello(workspace: Locator, expected: string, replacement: stri
   const current = await editor.inputValue();
   expect(current).toContain(expected);
   await editor.fill(current.replace(expected, replacement));
-  const save = workspace.getByRole("button", { name: "Save" });
+  const save = workspace.getByRole("button", { name: "Save file", exact: true });
   await expect(save).toBeEnabled();
   await save.click();
   await expect(save).toBeDisabled();
@@ -134,7 +134,7 @@ test("a terminal edit after Save survives reopening the file", async ({ page }) 
   const editor = workspace.getByRole("textbox", { name: "File contents" });
   await file.click();
   await editor.fill("from editor");
-  await workspace.getByRole("button", { name: "Save", exact: true }).click();
+  await workspace.getByRole("button", { name: "Save file", exact: true }).click();
   await workspace.getByRole("button", { name: "Terminal", exact: true }).click();
   await input.press("Enter");
   await expect(terminal).toContainText("DONE_42");
@@ -156,7 +156,7 @@ test("preserves a CRLF script through editing, comparison, saving and download",
   const comparison = page.getByRole("dialog", { name: "Compare shells" });
   await expect(comparison).toContainText("22 /");
   await comparison.getByRole("button", { name: "Close comparison" }).click();
-  const save = workspace.getByRole("button", { name: "Save" });
+  const save = workspace.getByRole("button", { name: "Save file", exact: true });
   await save.click();
   await expect(save).toBeDisabled();
   const downloaded = page.waitForEvent("download");

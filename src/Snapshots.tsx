@@ -100,7 +100,7 @@ export function Snapshots(props: {
       </div>
       <Show when={intent !== "duplicate"} fallback={<p>The copy will run independently. Your original workspace stays open.</p>}>
         <p>{file ? "Resume this snapshot in a new workspace. Your current machine stays open."
-          : "Download your files, memory and running processes in one snapshot. Open it later to continue from here."}</p>
+          : "Save files, memory and running processes in one file. Open it later to continue from here. unt3os never uploads it."}</p>
         <div class="snapshot-file">
           <FileBox /><bdi>{filename}</bdi>
           {file && <small>{(file.size / 1048576).toFixed(1)} MiB</small>}

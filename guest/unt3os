@@ -210,7 +210,6 @@ demo() {
     printf 'Expected v1.10\nGot      %s  (sort)\n\n' "$latest"
     printf '%s\n' \
         'Choose Duplicate now.' \
-        'On mobile, open More actions.' \
         'Type fix in the copy.' \
         'Type keep in the original.' \
         ''

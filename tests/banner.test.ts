@@ -22,6 +22,7 @@ test("shows the actual system and explains machine downloads in a roomy terminal
   const text = stripVTControlCharacters(banner(system, 92, 32));
   assert.match(text, /aarch64/);
   assert.match(text, /7\.3\.8\+/);
+  assert.match(text, /browser tab/);
   assert.match(text, /Save machine/);
   assert.match(text, /unt3os demo/);
   assert.match(text, /\.unt3os/);

@@ -62,10 +62,10 @@ Choose **Duplicate workspace** and type `copy` in the new terminal. Switch back 
 
 - **Download snapshot** saves the guest as a compressed `.unt3os` file. The original keeps running. Save editor changes first and leave the terminal open.
 - **Open snapshot** lets you pick a file. Check its source before choosing **Open workspace**. The app resumes the guest in a new workspace, leaving the current one intact. Open the same file again to return to that point. **Restart** always starts fresh.
-- The file contains guest memory, running processes, changes to the filesystem and recent terminal output. Browser controls, previews, editor tabs and WebMCP permissions stay outside the file. Reconnecting an agent requires your approval.
+- The file contains guest memory, running processes and changes to the filesystem. It also saves a bounded copy of the terminal screen with up to 50 lines of scrollback. A very large display can lose scrollback or reopen blank. Browser controls, previews, editor tabs and WebMCP permissions stay outside the file. Reconnecting an agent requires your approval.
 - The app uses gzip around Unkernel’s sparse snapshot format. It reuses the verified read-only Ubuntu image from the browser cache or fetches its static chunks. Restoring requires the same kernel build and Ubuntu image. Keep a separate copy of important source files across app upgrades.
 
-**Keep snapshots private.** The app never uploads them. The files are unencrypted and can include credentials, terminal history and data left in memory. Opening a snapshot resumes code as guest root. Only open files from a trusted source. Use **Repro lab** for public bug reports.
+**Keep snapshots private.** The app never uploads them. Git ignores local `*.unt3os` files in this repository. The files are unencrypted and can include credentials, terminal history and data left in memory. Opening a snapshot resumes code as guest root. Only open files from a trusted source. Use **Repro lab** for public bug reports.
 
 ## Give a reviewer a reproducible example
 
@@ -92,7 +92,7 @@ The default link points to the local development server. Use the HTTPS origin of
 
 ## Workbench and agents
 
-Each guest runs with 512 MiB of configured memory. Start with `unt3os doctor --json` to check tools and permissions. Change `hello.sh`, save it and choose **Run tests**. The test reads the saved guest file. **View report** runs `sh report.sh` again and displays its HTML. The editor can also preview a standalone `.html` file. A maximum of three workspaces can stay open. **Compare** uses two additional short-lived guests.
+Each guest requests 512 MiB of memory. If the browser cannot allocate it, Unkernel can start with 384, 256, 192, 128, 96 or 64 MiB. Restoring a snapshot needs the original allocation. Start with `unt3os doctor --json` to check tools and permissions. Change `hello.sh`, save it and choose **Run tests**. The test reads the saved guest file. **View report** runs `sh report.sh` again and displays its HTML. The editor can also preview a standalone `.html` file. A maximum of three workspaces can stay open. **Compare** uses two additional short-lived guests.
 
 [WebMCP](https://developer.chrome.com/docs/ai/webmcp/updates) is optional and experimental. In a compatible browser, **Agent tools → Enable tools** registers four tools for the active workspace. The page exposes no HTTP MCP endpoint and does not start a model. A compatible browser agent is needed to use the bridge.
 
@@ -118,7 +118,7 @@ The UI uses Solid 2 and TanStack Router. A browser Web Worker runs the Unkernel 
 
 The default build serves the Ubuntu disk from the app origin. Ubuntu is divided into 4 MiB content-addressed blocks, below the [25 MiB static asset limit](https://developers.cloudflare.com/workers/platform/limits/). On first boot the browser downloads the image, checks its integrity and constructs a local Blob for range reads. Ubuntu currently weighs 83.3 MB across 20 blocks. The browser also fetches the shared Unkernel runtime. No remote Range endpoint is needed.
 
-When Cache Storage is available, the page stores just the original read-only image blocks in `unt3os-images-v1`. It verifies each block against SHA-256 before reuse and replaces missing or stale blocks. A guest’s changes stay in memory. Browser eviction, private browsing and storage limits can cause a new download. The [R2 guide](docs/r2.md) covers moving the disks to a public custom domain, CORS, caching and staging. This is optional.
+When Cache Storage is available, the page stores just the original read-only image blocks in `unt3os-images-v1`. It verifies each block against SHA-256 before reuse and replaces missing or stale blocks. A guest’s changes stay in memory. Browser eviction, private browsing and storage limits can cause a new download. The [R2 guide](docs/r2.md) covers serving the image from a public custom domain, CORS, caching and staging. This is optional.
 
 ```sh
 pnpm build

@@ -8,6 +8,7 @@ import {
 } from "@lucide/solid";
 import { Preview, type Output } from "./Preview";
 import { AgentTools } from "./AgentTools";
+import { CodeEditor } from "./CodeEditor";
 import { Snapshots, type SnapshotIntent } from "./Snapshots";
 import { Terminal, restoreScreen, saveScreen, showWelcome } from "./Terminal";
 import { type Guest, type RestoredWorkspace, imageName, createGuest } from "./guest";
@@ -350,8 +351,9 @@ export function Workspace(props: {
           <Show when={status() === "Exited"}><button class="reopen" onClick={() => void shell()}>Open another shell</button></Show>
         </div>
         <Show when={editing() && doc()}>{current =>
-          <textarea ref={editor} aria-label="File contents" class="editor" readonly={busy()} spellcheck={false} value={forEditor(current().text)}
-            onInput={e => { const text = e.currentTarget.value; setDoc(file => file && { ...file, text: fromEditor(text, file.ending) }); }} />
+          <CodeEditor inputRef={node => { editor = node; }} label="File contents" class="editor" readonly={busy()}
+            language={current().name.split(".").at(-1)?.toLowerCase() ?? ""} value={forEditor(current().text)}
+            onInput={text => setDoc(file => file && { ...file, text: fromEditor(text, file.ending) })} />
         }</Show>
         <Show when={result()}>{task =>
           <div class="output" aria-live="polite">

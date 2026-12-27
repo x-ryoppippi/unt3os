@@ -1,6 +1,7 @@
 import { createSignal, onSettled, Show, untrack } from "solid-js";
 import { CircleCheck, CircleX, LoaderCircle, Play, Square, X } from "@lucide/solid";
 import { createGuest } from "./guest";
+import { CodeEditor } from "./CodeEditor";
 import { forEditor, fromEditor, lineEnding } from "./lineEndings";
 import "./compare.css";
 
@@ -151,16 +152,13 @@ export function Compare(props: { initial: string | undefined; close: () => void 
       </div>
 
       <label class="compare-label" for="compare-script">Script</label>
-      <textarea
+      <CodeEditor
         id="compare-script"
         class="compare-editor"
-        aria-label="Script to run in both guests"
-        spellcheck={false}
-        autocapitalize="off"
-        autocomplete="off"
-        autocorrect="off"
+        label="Script to run in both guests"
+        language="sh"
         value={forEditor(script())}
-        onInput={event => setScript(fromEditor(event.currentTarget.value, ending))}
+        onInput={text => setScript(fromEditor(text, ending))}
       />
 
       <div class="compare-actions">

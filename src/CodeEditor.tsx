@@ -7,19 +7,25 @@ function supportsRanges(area: HTMLTextAreaElement): area is CodeArea {
 }
 
 export function CodeEditor(props: {
-  id: string;
+  id?: string;
+  label?: string;
+  class?: string;
+  wrap?: "off" | "soft";
+  readonly?: boolean;
+  language: string;
+  inputRef?: (element: HTMLTextAreaElement) => void;
   value: string;
   onInput: (value: string) => void;
 }) {
   let area!: HTMLTextAreaElement;
-  createEffect(() => props.value, text => {
+  createEffect(() => ({ text: props.value, language: props.language }), ({ text, language }) => {
     if (!text || !supportsRanges(area)) return;
     const target = area;
     let disposed = false;
     let clear: (() => void) | undefined;
     void import("./highlights").then(({ highlight }) => {
-      if (!disposed && target.value === text) clear = highlight(target, text);
-    }, () => {
+      if (!disposed && target.value === text) clear = highlight(target, text, language);
+    }).catch(() => {
       // Editing must still work if the optional Wasm module is unavailable.
     });
     return () => {
@@ -29,7 +35,9 @@ export function CodeEditor(props: {
   });
 
   return (
-    <textarea ref={area} id={props.id} spellcheck={false} autocomplete="off" autocapitalize="off"
-      autocorrect="off" wrap="off" value={props.value} onInput={e => props.onInput(e.currentTarget.value)} />
+    <textarea ref={node => { area = node; props.inputRef?.(node); }}
+      id={props.id} aria-label={props.label} class={props.class} readonly={props.readonly}
+      spellcheck={false} autocomplete="off" autocapitalize="off" autocorrect="off" wrap={props.wrap}
+      value={props.value} onInput={e => props.onInput(e.currentTarget.value)} />
   );
 }

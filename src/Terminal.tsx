@@ -1,10 +1,47 @@
 import { FitAddon } from "@xterm/addon-fit";
 import { SerializeAddon } from "@xterm/addon-serialize";
 import { maxScreen } from "./snapshot";
-import { Terminal as XTerm } from "@xterm/xterm";
+import { type IMarker, Terminal as XTerm } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import { onSettled } from "solid-js";
+import { banner } from "./banner";
 import "./terminal.css";
+
+export function showWelcome(terminal: XTerm, system: string) {
+  let shown = banner(system, terminal.cols, terminal.rows);
+  let prompt: IMarker | undefined;
+  let active = true;
+  const resize = terminal.onResize(redraw);
+  const input = terminal.onData(() => {
+    active = false;
+    resize.dispose();
+    input.dispose();
+    prompt?.dispose();
+  });
+
+  function mark() {
+    if (!active) return;
+    prompt = terminal.registerMarker();
+    redraw();
+  }
+
+  function redraw() {
+    const { baseY, cursorX, cursorY } = terminal.buffer.active;
+    if (!prompt || prompt.line !== baseY + cursorY) return;
+    const next = banner(system, terminal.cols, terminal.rows);
+    if (shown === next) return;
+    const above = next.split("\n").length - 1;
+    if (above >= terminal.rows || terminal.cols < 30) return;
+    // Keep the original prompt on screen. Insert blank lines above it so the
+    // browser never has to replay output from the guest to redraw the artwork.
+    shown = next;
+    prompt = undefined;
+    terminal.clear();
+    terminal.write("\r\x1b[" + above + "L" + next + "\x1b[" + (cursorX + 1) + "G", mark);
+  }
+
+  terminal.write(shown, mark);
+}
 
 export function saveScreen(terminal: XTerm) {
   const addon = new SerializeAddon();

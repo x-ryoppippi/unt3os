@@ -37,6 +37,29 @@ test("switching between the desktop and phone keeps the terminal usable and the 
   await expect(page.getByRole("region", { name: "Guest terminal" })).toBeVisible();
 });
 
+test("the welcome adapts until the first keystroke and leaves the shell history alone", async ({ page }) => {
+  await start(page, 1320);
+  const terminal = page.getByRole("region", { name: "Guest terminal" });
+  await expect(terminal).toContainText("/workspace#");
+  await expect(terminal).toContainText("Unkernel · WebAssembly");
+  await page.setViewportSize({ width: 390, height: 820 });
+  await expect(terminal).toContainText("Save machine to resume later.");
+  await expect(terminal).toContainText("/workspace#");
+  await page.setViewportSize({ width: 1320, height: 820 });
+  await expect(terminal).toContainText("Unkernel · WebAssembly");
+  await terminal.locator(".xterm-helper-textarea").focus();
+  await page.keyboard.type("echo first_$((2+3))");
+  await page.keyboard.press("Enter");
+  await expect(terminal).toContainText("first_5");
+  await page.keyboard.type("echo second_");
+  await page.setViewportSize({ width: 420, height: 820 });
+  await expect(terminal).toContainText("first_5");
+  await page.keyboard.type("$((3+4))");
+  await page.keyboard.press("Enter");
+  await expect(terminal).toContainText("second_7");
+  await expect(terminal).toContainText("first_5");
+});
+
 test("a narrow screen keeps the file actions, editor and duplicate accessible", async ({ page }) => {
   await start(page, 320);
   await expect(button(page, "Open machine")).toHaveText("Open");

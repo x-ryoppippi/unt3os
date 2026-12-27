@@ -9,12 +9,11 @@ import {
 import { Preview, type Output } from "./Preview";
 import { AgentTools } from "./AgentTools";
 import { Snapshots, type SnapshotIntent } from "./Snapshots";
-import { Terminal, restoreScreen, saveScreen } from "./Terminal";
+import { Terminal, restoreScreen, saveScreen, showWelcome } from "./Terminal";
 import { type Guest, type RestoredWorkspace, imageName, createGuest } from "./guest";
 import { listFiles, readText, saveText, type WorkspaceFile } from "./files";
 import { forEditor, fromEditor, lineEnding, type LineEnding } from "./lineEndings";
 import { downloadFile } from "./download";
-import { banner } from "./banner";
 
 const commands = [
   { label: "System info", command: "unt3os info", icon: Cpu },
@@ -138,7 +137,7 @@ export function Workspace(props: {
         await restoreScreen(terminal, restored);
         lifetime.signal.throwIfAborted();
       } else {
-        terminal.write(banner(guest.system, terminal.cols, terminal.rows));
+        showWelcome(terminal, guest.system);
       }
       void refresh();
       void shell();

@@ -1,0 +1,314 @@
+import { createEffect, createSignal, For, onSettled, Show } from "solid-js";
+import type { Terminal as XTerm } from "@xterm/xterm";
+import type { Pty } from "unkernel/web";
+import {
+  Activity, ArrowDownToLine, CircleCheck, CircleX, Cpu, Eraser, FilePlus2,
+  FileText, FolderOpen, HardDrive, LoaderCircle, Maximize2, Minimize2, PanelLeft,
+  Play, RefreshCw, RotateCcw, Save, SquareTerminal, WifiOff, X, Zap,
+} from "@lucide/solid";
+import { Terminal } from "./Terminal";
+import { type Guest, type Image, images, createGuest } from "./guest";
+import { listFiles, readText, saveText, type WorkspaceFile } from "./files";
+import { banner } from "./banner";
+
+const commands = [
+  { label: "System info", command: "unt3os info", icon: Cpu },
+  { label: "Health check", command: "unt3os doctor", icon: Activity },
+  { label: "Run demo", command: "sh hello.sh", icon: Play },
+  { label: "Run tests", command: "sh check.sh", icon: CircleCheck },
+];
+
+type Status = "Starting" | "Running" | "Exited" | "Failed";
+type Document = { name: string; saved: string; text: string };
+type Result = { command: string; output: string; passed?: boolean };
+const message = (error: unknown) => error instanceof Error ? error.message : String(error);
+
+export function Workspace(props: { name: string; image: Image; active: boolean; restart: () => void }) {
+  const lifetime = new AbortController();
+  let terminal: XTerm;
+  let guest: Guest | undefined;
+  let pty: Pty | undefined;
+  let fileDialog!: HTMLDialogElement;
+  let filename!: HTMLInputElement;
+  let editor!: HTMLTextAreaElement;
+  const [progress, setProgress] = createSignal(0);
+  const [status, setStatus] = createSignal<Status>("Starting");
+  const [files, setFiles] = createSignal<WorkspaceFile[]>([]);
+  const [doc, setDoc] = createSignal<Document>();
+  const [editing, setEditing] = createSignal(false);
+  const [result, setResult] = createSignal<Result>();
+  const [error, setError] = createSignal("");
+  const [fileError, setFileError] = createSignal("");
+  const [busy, setBusy] = createSignal(false);
+  const [fullscreen, setFullscreen] = createSignal(false);
+  const [sidebar, setSidebar] = createSignal(!matchMedia("(max-width: 760px)").matches);
+  const [dimensions, setDimensions] = createSignal("");
+  const changed = () => doc()?.text !== doc()?.saved;
+  const working = () => result() !== undefined && result()?.passed === undefined;
+  const available = () => status() === "Running" || status() === "Exited";
+  const fail = (reason: unknown) => { if (!lifetime.signal.aborted) setError(message(reason)); };
+
+  async function refresh() {
+    if (!guest) return;
+    try {
+      setFiles(await listFiles(guest));
+    } catch (error) { fail(error); }
+  }
+
+  async function shell() {
+    if (!guest) return;
+    try {
+      setStatus("Starting");
+      pty = await guest.shell(terminal.cols, terminal.rows);
+      lifetime.signal.throwIfAborted();
+      setStatus("Running");
+      const stream = pty.output.pipeTo(new WritableStream({
+        write(chunk) {
+          return new Promise<void>(resolve => terminal.write(chunk, resolve));
+        },
+      }), { signal: lifetime.signal });
+      await Promise.all([stream, pty.ended]);
+      if (!lifetime.signal.aborted) setStatus("Exited");
+    } catch (reason) {
+      if (!lifetime.signal.aborted) { fail(reason); setStatus("Failed"); }
+    } finally { pty = undefined; }
+  }
+
+  async function boot(term: XTerm) {
+    terminal = term;
+    try {
+      guest = await createGuest(props.image, lifetime.signal, setProgress);
+      lifetime.signal.throwIfAborted();
+      terminal.write(banner(guest.system, terminal.cols));
+      void refresh();
+      void shell();
+    } catch (reason) {
+      if (!lifetime.signal.aborted) { fail(reason); setStatus("Failed"); }
+    }
+  }
+
+  let pendingRefresh: number | undefined;
+  function input(data: string) {
+    if (!pty) return;
+    void pty.write(data).catch(fail);
+    if (data.includes("\r") || data.includes("\n")) {
+      clearTimeout(pendingRefresh);
+      pendingRefresh = window.setTimeout(refresh, 350);
+    }
+  }
+
+  function hideDrawer() {
+    if (matchMedia("(max-width: 760px)").matches) setSidebar(false);
+  }
+
+  function discard() {
+    return !changed() || confirm("Discard unsaved changes to " + doc()?.name + "?");
+  }
+
+  async function open(name: string) {
+    if (!guest || busy()) return;
+    if (doc()?.name === name && changed()) { setEditing(true); hideDrawer(); return; }
+    if (!discard()) return;
+    setBusy(true);
+    setError("");
+    try {
+      const text = await readText(guest, name);
+      setDoc({ name, text, saved: text });
+      setEditing(true);
+      hideDrawer();
+    } catch (error) { fail(error); }
+    finally { setBusy(false); }
+  }
+
+  async function createFile() {
+    if (!guest || busy() || !discard()) return;
+    const name = filename.value;
+    setBusy(true);
+    try {
+      await saveText(guest, name, "", null);
+      setDoc({ name, text: "", saved: "" });
+      setEditing(true);
+      fileDialog.close();
+      hideDrawer();
+      await refresh();
+    } catch (error) { setFileError(message(error)); }
+    finally { setBusy(false); }
+  }
+
+  async function save() {
+    const current = doc();
+    if (!current || !guest || !changed() || busy()) return;
+    setBusy(true);
+    setError("");
+    try {
+      await saveText(guest, current.name, current.text, current.saved);
+      setDoc(item => item && { ...item, saved: current.text });
+      await refresh();
+    } catch (error) { fail(error); }
+    finally { setBusy(false); }
+  }
+
+  function download() {
+    const current = doc();
+    if (!current) return;
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob([current.text], { type: "text/plain;charset=utf-8" }));
+    link.download = current.name;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  }
+
+  async function run(command: string) {
+    if (!guest || working()) return;
+    hideDrawer();
+    setResult({ command, output: "" });
+    try {
+      const response = await guest.exec("/bin/sh", ["-c", command], {
+        signal: AbortSignal.any([lifetime.signal, AbortSignal.timeout(15000)]),
+        maxBuffer: 32768,
+      });
+      setResult({ command, output: response.stdout + response.stderr, passed: response.exitCode === 0 });
+      await refresh();
+    } catch (error) {
+      if (!lifetime.signal.aborted) setResult({ command, output: message(error), passed: false });
+    }
+  }
+
+  createEffect(() => [props.active, editing(), status(), sidebar()] as const, ([active, edit, state, side]) => {
+    if (!active || document.querySelector("dialog[open]") || (side && matchMedia("(max-width: 760px)").matches)) return;
+    if (edit) editor?.focus();
+    else if (state === "Running") terminal?.focus();
+  });
+
+  onSettled(() => {
+    const beforeUnload = (event: BeforeUnloadEvent) => {
+      if (changed()) { event.preventDefault(); event.returnValue = true; }
+    };
+    const key = (event: KeyboardEvent) => {
+      if (!props.active || document.querySelector("dialog[open]")) return;
+      if (event.key === "Escape") { setFullscreen(false); hideDrawer(); }
+      if (editing() && event.key.toLowerCase() === "s" && (event.ctrlKey || event.metaKey)) {
+        event.preventDefault();
+        void save();
+      }
+    };
+    window.addEventListener("beforeunload", beforeUnload);
+    window.addEventListener("keydown", key);
+    return () => {
+      clearTimeout(pendingRefresh);
+      lifetime.abort();
+      window.removeEventListener("beforeunload", beforeUnload);
+      window.removeEventListener("keydown", key);
+    };
+  });
+
+  return (
+    <section hidden={!props.active} class={["workspace", { expanded: fullscreen(), "with-sidebar": sidebar() }]} aria-label={props.name}>
+      <Show when={sidebar() && !fullscreen()}>
+        <button aria-label="Hide explorer" class="shade" onClick={() => setSidebar(false)} />
+        <aside>
+          <div class="rail-header">
+            <h2>Files</h2>
+            <button class="icon" title="New file" aria-label="New file" disabled={!available() || busy()}
+              onClick={() => { setFileError(""); filename.value = ""; fileDialog.showModal(); }}><FilePlus2 /></button>
+            <button class="icon" title="Refresh files" aria-label="Refresh files" disabled={!available() || busy()} onClick={() => void refresh()}><RefreshCw /></button>
+            <button class="icon mobile" aria-label="Close explorer" onClick={() => setSidebar(false)}><X /></button>
+          </div>
+          <div class="file-list">
+            <div class="folder"><FolderOpen />/workspace</div>
+            <For each={files()} keyed={file => file.name}>{file =>
+              <button disabled={busy()} class={["file", { selected: doc()?.name === file().name && editing() }]} onClick={() => void open(file().name)}>
+                {file().name.endsWith(".sh") ? <SquareTerminal class="script-icon" /> : <FileText />}
+                <span>{file().name}</span><small>{file().size < 1024 ? file().size + " B" : Math.ceil(file().size / 1024) + " KB"}</small>
+              </button>
+            }</For>
+          </div>
+          <div class="commands">
+            <h2><Zap />Quick commands</h2>
+            <For each={commands}>{item =>
+              <button class="command" disabled={!available() || working() || busy() || (changed() && item.command.startsWith("sh "))}
+                onClick={() => void run(item.command)}>
+                <item.icon /><span>{item.label}<code>{item.command}</code></span><Play class="run" />
+              </button>
+            }</For>
+          </div>
+        </aside>
+      </Show>
+      <main>
+        <div class="tabs">
+          <Show when={!fullscreen()}>
+            <button class="icon" aria-label="Toggle explorer" title="Toggle explorer" onClick={() => setSidebar(!sidebar())}><PanelLeft /></button>
+          </Show>
+          <button class={["tab", { current: !editing() }]} onClick={() => { setEditing(false); terminal?.focus(); }}><SquareTerminal />Terminal</button>
+          <Show when={doc()}>{current =>
+            <div class={["tab", { current: editing() }]}>
+              <button class="file-tab" onClick={() => setEditing(true)}>{changed() ? "● " : ""}{current().name}</button>
+              <button class="icon" aria-label="Close file" disabled={busy()} onClick={() => { if (discard()) { setDoc(undefined); setEditing(false); } }}><X /></button>
+            </div>
+          }</Show>
+          <div class="spacer" />
+          <Show when={!editing()} fallback={
+            <>
+              <button class="icon" aria-label="Download file" title="Download file" onClick={download}><ArrowDownToLine /></button>
+              <button class="save" disabled={!changed() || busy()} onClick={() => void save()}><Save />Save</button>
+            </>
+          }>
+            <button class="icon" title="Clear terminal" aria-label="Clear terminal" onClick={() => { terminal.clear(); terminal.focus(); }}><Eraser /></button>
+          </Show>
+          <button class="icon" aria-label={fullscreen() ? "Exit focus mode" : "Focus mode"} title="Toggle focus mode" onClick={() => setFullscreen(!fullscreen())}>
+            {fullscreen() ? <Minimize2 /> : <Maximize2 />}
+          </button>
+        </div>
+        <Show when={error()}>
+          <div role="alert" class="alert"><CircleX />{error()}<div class="spacer" />
+            {status() === "Failed" ? <button onClick={props.restart}>Restart</button> : <button class="icon" aria-label="Dismiss" onClick={() => setError("")}><X /></button>}
+          </div>
+        </Show>
+        <div class="screen" hidden={editing()}>
+          <Terminal onReady={term => void boot(term)} onInput={input} onResize={(cols, rows) => {
+            setDimensions(cols + " × " + rows);
+            pty?.resize(cols, rows);
+          }} />
+          <Show when={status() === "Starting"}><div class="loading"><LoaderCircle />{progress() < 100 ? "Loading " + images[props.image] + " · " + progress() + "%" : "Starting " + images[props.image] + "…"}</div></Show>
+          <Show when={status() === "Exited"}><button class="reopen" onClick={() => void shell()}>Open another shell</button></Show>
+        </div>
+        <Show when={editing() && doc()}>{current =>
+          <textarea ref={editor} aria-label="File contents" class="editor" spellcheck={false} value={current().text}
+            onInput={e => { const text = e.currentTarget.value; setDoc(file => file && { ...file, text }); }} />
+        }</Show>
+        <Show when={result()}>{task =>
+          <div class="output" aria-live="polite">
+            <div class="output-heading">
+              {working() ? <LoaderCircle /> : task().passed ? <CircleCheck class="ok" /> : <CircleX class="error" />}
+              <code>{task().command}</code>
+              <span>{working() ? "Running" : task().passed ? "Passed" : "Failed"}</span>
+              <div class="spacer" />
+              <button class="icon" aria-label="Close output" disabled={working()} onClick={() => setResult(undefined)}><X /></button>
+            </div>
+            <pre>{task().output}</pre>
+          </div>
+        }</Show>
+      </main>
+      <footer>
+        <span class={["state", status().toLowerCase()]}><i />{status()}</span>
+        <span><Cpu />{images[props.image]}</span>
+        <span class="wide">{dimensions()}</span>
+        <div class="spacer" />
+        <span class="wide"><WifiOff />Network off</span>
+        <span><HardDrive />Temporary</span>
+        <button aria-label="Restart workspace" title="Restart workspace" onClick={props.restart}><RotateCcw /><span>Restart</span></button>
+      </footer>
+      <dialog ref={fileDialog} aria-labelledby="create-file">
+        <form onSubmit={event => { event.preventDefault(); void createFile(); }}>
+          <div class="dialog-heading"><h2 id="create-file">New file</h2>
+            <button type="button" class="icon" aria-label="Cancel" onClick={() => fileDialog.close()}><X /></button>
+          </div>
+          <label for={"file-" + props.name}>File name in /workspace</label>
+          <input id={"file-" + props.name} ref={filename} required autocomplete="off" placeholder="example.sh" />
+          <Show when={fileError()}><p class="error">{fileError()}</p></Show>
+          <button type="submit" class="primary" disabled={busy()}>Create file</button>
+        </form>
+      </dialog>
+    </section>
+  );
+}

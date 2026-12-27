@@ -1,0 +1,137 @@
+import { createSignal, For, Show, onSettled } from "solid-js";
+import { Link } from "@tanstack/solid-router";
+import { BookOpen, Box, Check, ChevronDown, Plus, X } from "@lucide/solid";
+import { images, type Image } from "./guest";
+import { Workspace } from "./Workspace";
+
+interface Session {
+  name: string;
+  image: Image;
+}
+
+const first: Session = { name: "playground", image: "ubuntu" };
+const limit = 3;
+
+export function Workbench() {
+  const [sessions, setSessions] = createSignal([first]);
+  const [active, setActive] = createSignal(first);
+  const [name, setName] = createSignal("");
+  const [image, setImage] = createSignal<Image>(first.image);
+  const [menu, setMenu] = createSignal(false);
+  let dialog!: HTMLDialogElement;
+  let selector!: HTMLDivElement;
+  let input!: HTMLInputElement;
+
+  onSettled(() => {
+    const outside = (event: Event) => {
+      if (event.target instanceof Node && !selector.contains(event.target)) setMenu(false);
+    };
+    const escape = (event: KeyboardEvent) => { if (event.key === "Escape") setMenu(false); };
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("focusin", outside);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("focusin", outside);
+      document.removeEventListener("keydown", escape);
+    };
+  });
+
+  function select(session: Session) {
+    setActive(session);
+    setMenu(false);
+  }
+
+  function close(session: Session) {
+    if (!confirm("Close “" + session.name + "”? All its files and changes will be lost.")) return;
+    const others = sessions().filter(item => item !== session);
+    if (!others[0]) return;
+    setSessions(others);
+    if (session === active()) select(others[0]);
+  }
+
+  function restart(session: Session) {
+    if (!confirm("Restart “" + session.name + "”? This discards all files and starts a fresh Linux workspace.")) return;
+    const next = { ...session };
+    setSessions(items => items.map(item => item === session ? next : item));
+    select(next);
+  }
+
+  function add() {
+    let id = 1;
+    while (sessions().some(s => s.name === "workspace-" + id)) id++;
+    setName("workspace-" + id);
+    setImage(first.image);
+    setMenu(false);
+    dialog.showModal();
+    queueMicrotask(() => input.select());
+  }
+
+  const duplicate = () => sessions().some(s => s.name === name().trim());
+
+  function create() {
+    if (!name().trim() || duplicate() || sessions().length >= limit) return;
+    const next = { name: name().trim(), image: image() };
+    setSessions(sessions => [...sessions, next]);
+    select(next);
+    dialog.close();
+  }
+
+  return (
+    <div class="workbench">
+      <header class="app-header">
+        <div class="brand"><img src="/mark.svg" alt="" />unt3os</div>
+        <div ref={selector} class="selector">
+          <button class="switcher" aria-expanded={menu() ? "true" : "false"} aria-label={"Switch workspace: " + active().name} onClick={() => setMenu(!menu())}>
+            <Box /><span>{active().name}</span><ChevronDown />
+          </button>
+          <Show when={menu()}>
+            <div class="menu">
+              <div class="eyebrow">Workspaces · {sessions().length}/{limit}</div>
+              <For each={sessions()}>{session =>
+                <div class="menu-row">
+                  <button onClick={() => select(session)}>
+                    <Box /><span>{session.name}<small>{images[session.image]}</small></span>
+                    <Show when={active() === session}><Check /></Show>
+                  </button>
+                  <Show when={sessions().length > 1}>
+                    <button class="icon" title={"Close " + session.name} aria-label={"Close " + session.name} onClick={() => close(session)}><X /></button>
+                  </Show>
+                </div>
+              }</For>
+            </div>
+          </Show>
+        </div>
+        <div class="spacer" />
+        <Link class="guide-link" to="/guide" aria-label="Guide"><BookOpen /><span>Guide</span></Link>
+        <button class="primary" aria-label="New workspace" onClick={add} disabled={sessions().length >= limit}
+          title={sessions().length >= limit ? "Close a workspace to make room" : "New workspace"}>
+          <Plus /><span>New workspace</span>
+        </button>
+      </header>
+      <For each={sessions()}>{session =>
+        <Workspace name={session.name} image={session.image} active={session === active()} restart={() => restart(session)} />
+      }</For>
+      <dialog ref={dialog} aria-labelledby="new-workspace">
+        <form onSubmit={e => { e.preventDefault(); create(); }}>
+          <div class="dialog-heading">
+            <h2 id="new-workspace">New workspace</h2>
+            <button type="button" class="icon" aria-label="Cancel" onClick={() => dialog.close()}><X /></button>
+          </div>
+          <label for="workspace-name">Name</label>
+          <input id="workspace-name" ref={input} required maxlength={32} autocomplete="off" value={name()} onInput={e => setName(e.currentTarget.value)} />
+          <Show when={duplicate()}><p class="error">This name is already in use.</p></Show>
+          <fieldset>
+            <legend>Linux image</legend>
+            <For each={Object.entries(images)}>{([key, label]) =>
+              <label class="choice"><input type="radio" name="image" checked={image() === key}
+                onChange={() => setImage(key === "ubuntu" ? "ubuntu" : "alpine")} />{label}</label>
+            }</For>
+          </fieldset>
+          <p>Runs in its own temporary guest. Files stay in this tab until you close or reload it.</p>
+          <button type="submit" class="primary" disabled={!name().trim() || duplicate()}>Create workspace</button>
+        </form>
+      </dialog>
+    </div>
+  );
+}

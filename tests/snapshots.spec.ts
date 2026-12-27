@@ -3,7 +3,15 @@ import { gunzipSync, gzipSync } from "node:zlib";
 import { expect, test, type Page } from "@playwright/test";
 
 const workspace = (page: Page) => page.locator(".workspace:visible");
-const snapshots = (page: Page) => page.getByRole("dialog", { name: "Snapshots" });
+const snapshots = (page: Page) => page.getByRole("dialog");
+const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
+
+async function choose(page: Page, file: string | { name: string; mimeType: string; buffer: Buffer }) {
+  const picker = page.waitForEvent("filechooser");
+  await button(page, "Open machine").click();
+  await (await picker).setFiles(file);
+  await expect(snapshots(page)).toHaveAccessibleName("Open machine");
+}
 
 async function running(page: Page) {
   await expect(workspace(page).locator("footer .state")).toHaveText("Running", { timeout: 45_000 });
@@ -17,18 +25,15 @@ async function terminal(page: Page, command: string, expected: string) {
   await expect(screen).toContainText(expected);
 }
 
-async function showSnapshots(page: Page) {
-  await page.getByRole("button", { name: "Snapshots", exact: true }).click();
-  await expect(snapshots(page)).toBeVisible();
-}
-
 async function download(page: Page) {
-  await showSnapshots(page);
+  await button(page, "Save machine").click();
+  await expect(snapshots(page)).toContainText("unencrypted");
   const pending = page.waitForEvent("download");
   await snapshots(page).getByRole("button", { name: "Download snapshot" }).click();
   const file = await pending;
   expect(file.suggestedFilename()).toMatch(/\.unt3os$/);
   await expect(snapshots(page)).toBeHidden();
+  await expect(workspace(page).locator("footer")).toContainText("Download started");
   const path = await file.path();
   const data = await readFile(path);
   expect(data.byteLength).toBeLessThan(12 * 1024 * 1024);
@@ -46,9 +51,8 @@ test("reopens a downloaded machine after reload without reseeding it or running 
 
   await page.reload();
   await running(page);
-  await showSnapshots(page);
+  await choose(page, file);
   const dialog = snapshots(page);
-  await dialog.locator("input[type=file]").setInputFiles(file);
   await expect(dialog).toContainText("trust");
   await expect(page.getByRole("button", { name: "Switch workspace: playground", exact: true })).toBeVisible();
   await dialog.getByRole("button", { name: "Open workspace" }).click();
@@ -70,27 +74,25 @@ test("copies a waiting process, keeps both terminals independent and restarts cl
   await terminal(page, "turn=14; echo WAITING_$turn; read answer; echo $answer > branch; echo BRANCH_$answer", "WAITING_14");
 
   async function duplicate(name: string) {
-    await showSnapshots(page);
-    await snapshots(page).getByRole("button", { name: "Duplicate workspace" }).click();
+    await button(page, "Duplicate workspace").click();
     await expect(snapshots(page)).toBeHidden({ timeout: 30_000 });
     await expect(page.getByRole("button", { name: "Switch workspace: " + name })).toBeVisible();
     await running(page);
   }
 
-  await duplicate("workspace-1");
+  await duplicate("playground copy");
   await terminal(page, "copy", "BRANCH_copy");
-  await page.getByRole("button", { name: "Switch workspace: workspace-1" }).click();
+  await page.getByRole("button", { name: "Switch workspace: playground copy" }).click();
   await page.locator(".menu-row").filter({ hasText: "playground" }).getByRole("button").first().click();
   await terminal(page, "parent", "BRANCH_parent");
-  await duplicate("workspace-2");
+  await duplicate("playground copy 2");
   await terminal(page, "echo NEW_$turn:$(cat branch)", "NEW_14:parent");
-  await showSnapshots(page);
-  const dialog = snapshots(page);
-  await expect(dialog.getByRole("button", { name: "Duplicate workspace" })).toBeDisabled();
-  await expect(dialog.getByRole("button", { name: "Open snapshot" })).toBeDisabled();
-  await expect(dialog.getByRole("button", { name: "Download snapshot" })).toBeEnabled();
+  await expect(button(page, "Duplicate workspace")).toBeDisabled();
+  await expect(button(page, "Open machine")).toBeDisabled();
+  await button(page, "Save machine").click();
+  await expect(button(page, "Download snapshot")).toBeEnabled();
   await page.keyboard.press("Escape");
-  await expect(dialog).toBeHidden();
+  await expect(snapshots(page)).toBeHidden();
   page.once("dialog", alert => alert.accept());
   await workspace(page).getByRole("button", { name: "Restart workspace" }).click();
   await running(page);
@@ -104,21 +106,21 @@ test("rejects a broken file without replacing the workspace or including an unsa
   await workspace(page).locator(".file-list").getByRole("button", { name: /hello\.sh/ }).click();
   const editor = workspace(page).getByRole("textbox", { name: "File contents" });
   await editor.fill("unsaved changes");
-  await showSnapshots(page);
   const dialog = snapshots(page);
-  await expect(dialog.getByRole("button", { name: "Download snapshot" })).toBeDisabled();
-  await expect(dialog.getByRole("button", { name: "Duplicate workspace" })).toBeDisabled();
+  await button(page, "Save machine").click();
+  await expect(button(page, "Download snapshot")).toBeDisabled();
   await expect(dialog).toContainText("Save your editor changes");
-  const chooser = page.waitForEvent("filechooser");
-  await dialog.getByRole("button", { name: "Open snapshot" }).click();
+  await page.keyboard.press("Escape");
+  await button(page, "Duplicate workspace").click();
+  await expect(dialog).toContainText("Save your editor changes");
+  await page.keyboard.press("Escape");
   const file = { name: "broken.unt3os", mimeType: "application/octet-stream", buffer: Buffer.from("broken") };
-  await (await chooser).setFiles(file);
+  await choose(page, file);
   await expect(dialog).toContainText(file.name);
   await expect(dialog.getByRole("alert")).toHaveCount(0);
   await dialog.getByRole("button", { name: "Open workspace" }).click();
   await expect(dialog.getByRole("alert")).toContainText("Could not open");
-  await dialog.getByRole("button", { name: "Back" }).click();
-  await dialog.getByRole("button", { name: "Close snapshots" }).click();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect(page.locator(".workspace")).toHaveCount(1);
   await expect(editor).toHaveValue("unsaved changes");
   await running(page);
@@ -135,9 +137,8 @@ test("keeps the source running when a snapshot belongs to another kernel", async
   const data = Buffer.from(JSON.stringify(header));
   raw.writeUInt32LE(data.length, 8);
   const buffer = gzipSync(Buffer.concat([raw.subarray(0, 12), data, raw.subarray(end)]));
-  await showSnapshots(page);
   const dialog = snapshots(page);
-  await dialog.locator("input[type=file]").setInputFiles({
+  await choose(page, {
     name: "older.unt3os", mimeType: "application/octet-stream", buffer,
   });
   await dialog.getByRole("button", { name: "Open workspace" }).click();
@@ -155,13 +156,13 @@ test("resuming a screen does not send a second terminal reply to a pending read"
   await terminal(page, query, "QUERY-done");
   const file = await download(page);
   for (const action of ["duplicate", "file"]) {
-    await showSnapshots(page);
     const dialog = snapshots(page);
     if (action === "file") {
-      await dialog.locator("input[type=file]").setInputFiles(file);
+      await choose(page, file);
       await dialog.getByRole("button", { name: "Open workspace" }).click();
     } else {
-      await dialog.getByRole("button", { name: "Duplicate workspace" }).click();
+      await button(page, "Duplicate workspace").click();
+      await expect(button(page, "Switch workspace: playground copy")).toBeVisible();
     }
     await expect(dialog).toBeHidden({ timeout: 30_000 });
     await running(page);

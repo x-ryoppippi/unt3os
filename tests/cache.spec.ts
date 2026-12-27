@@ -82,10 +82,8 @@ test("cancelling a duplicate releases its disk and keeps the original live", asy
     await gate.promise;
     await route.continue();
   });
-  const snapshotButton = page.getByRole("button", { name: "Snapshots" });
   const duplicate = page.getByRole("button", { name: "Duplicate workspace" });
   try {
-    await snapshotButton.click();
     const request = page.waitForRequest("**/*.wasm");
     await duplicate.click();
     await request;
@@ -97,7 +95,6 @@ test("cancelling a duplicate releases its disk and keeps the original live", asy
     await page.unrouteAll({ behavior: "wait" });
   }
   await expect(running).toHaveCount(1);
-  await snapshotButton.click();
   await duplicate.click();
   await expect(running).toHaveCount(2);
   await expect(html).toHaveAttribute("data-disks", "2");

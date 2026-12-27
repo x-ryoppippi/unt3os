@@ -1,7 +1,8 @@
-import { createSignal, For, Show, onSettled } from "solid-js";
+import { createSignal, For, Show } from "solid-js";
 import { Link, Outlet } from "@tanstack/solid-router";
-import { BookOpen, Box, Camera, Check, ChevronDown, Columns2, FlaskConical, Plus, X } from "@lucide/solid";
+import { ArrowDownToLine, ArrowUpRight, BookOpen, Box, Check, ChevronDown, Columns2, CopyPlus, Ellipsis, FlaskConical, FolderOpen, Plus, X } from "@lucide/solid";
 import { imageName, type RestoredWorkspace } from "./guest";
+import type { SnapshotIntent } from "./Snapshots";
 import { Compare } from "./Compare";
 import { Workspace } from "./Workspace";
 
@@ -21,31 +22,19 @@ function Workbench() {
   const [sessions, setSessions] = createSignal([first]);
   const [active, setActive] = createSignal(first);
   const [name, setName] = createSignal("");
-  const [menu, setMenu] = createSignal(false);
-  const [snapshots, setSnapshots] = createSignal(false);
+  const [intent, setIntent] = createSignal<SnapshotIntent>();
   const [comparison, setComparison] = createSignal<{ script?: string }>();
   let dialog!: HTMLDialogElement;
-  let selector!: HTMLDivElement;
+  let workspaces!: HTMLDivElement;
+  let actions!: HTMLDivElement;
+  let picker!: HTMLInputElement;
   let input!: HTMLInputElement;
-
-  onSettled(() => {
-    const outside = (event: Event) => {
-      if (event.target instanceof Node && !selector.contains(event.target)) setMenu(false);
-    };
-    const escape = (event: KeyboardEvent) => { if (event.key === "Escape") setMenu(false); };
-    document.addEventListener("pointerdown", outside);
-    document.addEventListener("focusin", outside);
-    document.addEventListener("keydown", escape);
-    return () => {
-      document.removeEventListener("pointerdown", outside);
-      document.removeEventListener("focusin", outside);
-      document.removeEventListener("keydown", escape);
-    };
-  });
+  const full = () => sessions().length >= limit;
+  const limitHint = () => full() ? "Close a workspace to make room" : undefined;
 
   function select(session: Session) {
+    workspaces.hidePopover();
     setActive(session);
-    setMenu(false);
   }
 
   function close(session: Session) {
@@ -63,10 +52,14 @@ function Workbench() {
     select(next);
   }
 
-  function nextName() {
-    let id = 1;
-    while (sessions().some(s => s.name === "workspace-" + id)) id++;
-    return "workspace-" + id;
+  const inUse = (candidate: string) => sessions().some(s => s.name === candidate);
+
+  function nextName(base: string, copy: boolean) {
+    for (let n = 1; ; n++) {
+      const suffix = (copy ? " copy" : "") + (n === 1 ? "" : " " + n);
+      const candidate = Array.from(base).slice(0, 32 - suffix.length).join("").trimEnd() + suffix;
+      if (!inUse(candidate)) return candidate;
+    }
   }
 
   function open(session: Session) {
@@ -75,66 +68,86 @@ function Workbench() {
   }
 
   function resume(restored: RestoredWorkspace) {
-    setSnapshots(false);
-    open({ name: nextName(), restored });
+    const source = intent();
+    const base = source instanceof File
+      ? source.name.replace(/\.unt3os$/i, "").replace(/[^\p{L}\p{N}._ -]+/gu, "-").trim()
+      : active().name;
+    setIntent(undefined);
+    open({ name: nextName(base || "workspace", source === "duplicate"), restored });
   }
 
   function add() {
-    setName(nextName());
-    setMenu(false);
+    let id = 1;
+    while (inUse("workspace-" + id)) id++;
+    setName("workspace-" + id);
+    workspaces.hidePopover();
     dialog.showModal();
     queueMicrotask(() => input.select());
   }
 
-  const duplicate = () => sessions().some(s => s.name === name().trim());
-
   function create() {
-    if (!name().trim() || duplicate() || sessions().length >= limit) return;
+    if (!name().trim() || inUse(name().trim()) || full()) return;
     open({ name: name().trim() });
     dialog.close();
+  }
+
+  function duplicate() {
+    actions.hidePopover();
+    if (!full()) setIntent("duplicate");
   }
 
   return (
     <div class="workbench">
       <header class="app-header">
         <div class="brand"><img src="/mark.svg" alt="" />unt3os</div>
-        <div ref={selector} class="selector">
-          <button class="switcher" aria-expanded={menu() ? "true" : "false"} aria-label={"Switch workspace: " + active().name} onClick={() => setMenu(!menu())}>
-            <Box /><span>{active().name}</span><ChevronDown />
-          </button>
-          <Show when={menu()}>
-            <div class="menu">
-              <div class="eyebrow">Workspaces · {sessions().length}/{limit}</div>
-              <For each={sessions()}>{session =>
-                <div class="menu-row">
-                  <button onClick={() => select(session)}>
-                    <Box /><span>{session.name}<small>{imageName}</small></span>
-                    <Show when={active() === session}><Check /></Show>
-                  </button>
-                  <Show when={sessions().length > 1}>
-                    <button class="icon" title={"Close " + session.name} aria-label={"Close " + session.name} onClick={() => close(session)}><X /></button>
-                  </Show>
-                </div>
-              }</For>
+        <button class="switcher" popovertarget="workspace-list" aria-label={"Switch workspace: " + active().name}>
+          <Box /><span title={active().name}>{active().name}</span><ChevronDown />
+        </button>
+        <div ref={workspaces} id="workspace-list" class="menu workspace-list" popover="auto">
+          <div class="eyebrow">Workspaces · {sessions().length}/{limit}</div>
+          <For each={sessions()}>{session =>
+            <div class="menu-row">
+              <button onClick={() => select(session)} aria-current={active() === session ? "true" : undefined}>
+                <Box /><span title={session.name}><bdi>{session.name}</bdi><small>{imageName}</small></span>
+                <Show when={active() === session}><Check /></Show>
+              </button>
+              <Show when={sessions().length > 1}>
+                <button class="icon" title={"Close " + session.name} aria-label={"Close " + session.name} onClick={() => close(session)}><X /></button>
+              </Show>
             </div>
-          </Show>
+          }</For>
+          <button class="add-workspace" onClick={add} disabled={full()} title={limitHint()}><Plus />New workspace</button>
+          <Show when={full()}><p class="menu-hint">{limitHint()}</p></Show>
         </div>
         <div class="spacer" />
-        <button class="guide-link" aria-label="Snapshots" title="Snapshots" onClick={() => setSnapshots(true)}><Camera /><span>Snapshots</span></button>
-        <a href="/repro" target="_blank" rel="noopener noreferrer" aria-label="Open repro lab" title="Reproduce a bug in a new tab" class="guide-link repro-link"><FlaskConical /><span>Repro lab</span></a>
-        <button class="guide-link" aria-label="Compare shells" title="Compare shells" onClick={() => setComparison({})}><Columns2 /><span>Compare</span></button>
-        <Link class="guide-link" to="/guide" aria-label="Guide"><BookOpen /><span>Guide</span></Link>
-        <button class="primary" aria-label="New workspace" onClick={add} disabled={sessions().length >= limit}
-          title={sessions().length >= limit ? "Close a workspace to make room" : "New workspace"}>
-          <Plus /><span>New workspace</span>
+        <a href="/repro" target="_blank" rel="noopener noreferrer" aria-label="Open repro lab" class="guide-link repro-link"><FlaskConical />Repro lab<ArrowUpRight /></a>
+        <div class="header-rule" />
+        <input ref={picker} type="file" hidden accept=".unt3os" disabled={full()} onChange={event => {
+          const file = event.currentTarget.files?.[0];
+          event.currentTarget.value = "";
+          if (file && !full()) setIntent(file);
+        }} />
+        <button class="guide-link open-machine" aria-label="Open machine" title={limitHint() ?? "Open a .unt3os snapshot"}
+          disabled={full()} onClick={() => picker.click()}><FolderOpen />Open</button>
+        <button class="guide-link duplicate-machine" aria-label="Duplicate workspace" disabled={full()}
+          title={limitHint() ?? "Make an independent copy of this running machine"} onClick={duplicate}><CopyPlus />Duplicate</button>
+        <button class="primary save-machine" aria-label="Save machine" onClick={() => setIntent("save")}>
+          <ArrowDownToLine /><span>Save<span class="long-label"> machine</span></span>
         </button>
+        <button class="icon more" popovertarget="more-actions" aria-label="More actions" title="More actions"><Ellipsis /></button>
+        <div ref={actions} id="more-actions" class="menu tools-menu" popover="auto">
+          <button class="compact-duplicate" disabled={full()} title={limitHint()} onClick={duplicate}><CopyPlus />Duplicate workspace</button>
+          <a class="compact-repro" href="/repro" target="_blank" rel="noopener noreferrer" aria-label="Open repro lab"
+            onClick={() => actions.hidePopover()}><FlaskConical />Repro lab<ArrowUpRight /></a>
+          <button onClick={() => { actions.hidePopover(); setComparison({}); }}><Columns2 />Compare shells</button>
+          <Link to="/guide" aria-label="Guide" onClick={() => actions.hidePopover()}><BookOpen />Workspace guide</Link>
+        </div>
       </header>
       <For each={sessions()}>{session =>
         <Workspace name={session.name} active={session === active()} restored={session.restored}
           restart={() => restart(session)} compare={script => setComparison({ script })}
-          snapshots={snapshots() && session === active() ? {
-            full: sessions().length >= limit, close: () => setSnapshots(false), resume,
-          } : undefined} />
+          snapshot={session === active() ? intent() : undefined}
+          closeSnapshot={() => setIntent(undefined)} resume={resume} />
       }</For>
       <Show when={comparison()}>{initial =>
         <Compare initial={initial().script} close={() => setComparison(undefined)} />
@@ -147,9 +160,9 @@ function Workbench() {
           </div>
           <label for="workspace-name">Name</label>
           <input id="workspace-name" ref={input} required maxlength={32} autocomplete="off" value={name()} onInput={e => setName(e.currentTarget.value)} />
-          <Show when={duplicate()}><p class="error">This name is already in use.</p></Show>
-          <p>Starts a fresh {imageName} guest. Download a snapshot to keep your work after closing this tab.</p>
-          <button type="submit" class="primary" disabled={!name().trim() || duplicate()}>Create workspace</button>
+          <Show when={inUse(name().trim())}><p class="error">This name is already in use.</p></Show>
+          <p>Starts a fresh {imageName} guest. Save your machine to keep your work after closing this tab.</p>
+          <button type="submit" class="primary" disabled={!name().trim() || inUse(name().trim())}>Create workspace</button>
         </form>
       </dialog>
     </div>

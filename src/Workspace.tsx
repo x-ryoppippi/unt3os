@@ -8,7 +8,7 @@ import {
 } from "@lucide/solid";
 import { Preview, type Output } from "./Preview";
 import { AgentTools } from "./AgentTools";
-import { Snapshots, type SnapshotActions } from "./Snapshots";
+import { Snapshots, type SnapshotIntent } from "./Snapshots";
 import { Terminal, restoreScreen, saveScreen } from "./Terminal";
 import { type Guest, type RestoredWorkspace, imageName, createGuest } from "./guest";
 import { listFiles, readText, saveText, type WorkspaceFile } from "./files";
@@ -36,7 +36,9 @@ export function Workspace(props: {
   name: string;
   active: boolean;
   restored?: RestoredWorkspace;
-  snapshots?: SnapshotActions;
+  snapshot?: SnapshotIntent;
+  closeSnapshot: () => void;
+  resume: (restored: RestoredWorkspace) => void;
   restart: () => void;
   compare: (script: string) => void;
 }) {
@@ -61,6 +63,7 @@ export function Workspace(props: {
   const [busy, setBusy] = createSignal(false);
   const [fullscreen, setFullscreen] = createSignal(false);
   const [sidebar, setSidebar] = createSignal(!matchMedia("(max-width: 760px)").matches);
+  const [exported, setExported] = createSignal("");
   const [dimensions, setDimensions] = createSignal("");
   const changed = () => doc()?.text !== doc()?.saved;
   const working = () => result() !== undefined && result()?.passed === undefined;
@@ -231,7 +234,7 @@ export function Workspace(props: {
   }
 
   createEffect(() => [props.active, editing(), status(), sidebar()] as const, ([active, edit, state, side]) => {
-    if (!active || document.querySelector("dialog[open]") || (side && matchMedia("(max-width: 760px)").matches)) return;
+    if (!active || document.querySelector("dialog[open], :popover-open") || (side && matchMedia("(max-width: 760px)").matches)) return;
     if (edit) editor?.focus();
     else if (state === "Running") terminal?.focus();
   });
@@ -241,7 +244,7 @@ export function Workspace(props: {
       if (changed()) { event.preventDefault(); event.returnValue = true; }
     };
     const key = (event: KeyboardEvent) => {
-      if (!props.active || document.querySelector("dialog[open]")) return;
+      if (!props.active || document.querySelector("dialog[open], :popover-open")) return;
       if (event.key === "Escape") { setFullscreen(false); hideDrawer(); }
       if (editing() && event.key.toLowerCase() === "s" && (event.ctrlKey || event.metaKey)) {
         event.preventDefault();
@@ -353,8 +356,10 @@ export function Workspace(props: {
         <Preview output={output()} refresh={() => void showReport()} close={() => setPreview(undefined)}
           busy={reporting() || busy() || (changed() && doc()?.name === "report.sh")} />
       }</Show>
-      <Show when={props.snapshots}>{actions =>
-        <Snapshots actions={actions()} name={props.name} saveScreen={() => saveScreen(terminal)} guest={status() === "Running" ? guest : undefined}
+      <Show when={props.snapshot}>{intent =>
+        <Snapshots actions={{ intent: intent(), close: props.closeSnapshot, resume: props.resume,
+          downloaded: () => setExported(new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })),
+        }} name={props.name} saveScreen={() => saveScreen(terminal)} guest={status() === "Running" ? guest : undefined}
           changed={changed()} busy={busy() || working() || reporting()} />
       }</Show>
       <footer>
@@ -373,7 +378,7 @@ export function Workspace(props: {
             }} />
         }</Show>
         <span class="wide"><WifiOff />Network off</span>
-        <span><HardDrive />Temporary</span>
+        <span class="storage" role="status"><HardDrive />{exported() ? "Download started at " + exported() : "In memory"}</span>
         <button aria-label="Restart workspace" title="Restart workspace" onClick={props.restart}><RotateCcw /><span>Restart</span></button>
       </footer>
       <dialog ref={fileDialog} aria-labelledby="create-file">

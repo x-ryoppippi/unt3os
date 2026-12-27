@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
 interface WebMcpTool {
@@ -222,24 +223,24 @@ test("opening a snapshot starts a new guest without the current agent tools", as
   await expect(original.locator("footer .state")).toHaveText("Running", { timeout: 120_000 });
 
   await enableTools(page);
-  const snapshots = page.getByRole("dialog", { name: "Snapshots" });
-  const button = page.getByRole("button", { name: "Snapshots", exact: true });
-  await button.click();
+  const snapshots = page.getByRole("dialog");
+  await page.getByRole("button", { name: "Save machine" }).click();
   await expect(snapshots).toBeVisible();
   expectToolError(await callTool(page, "unt3os_workspace", {}));
   const downloaded = page.waitForEvent("download");
   await snapshots.getByRole("button", { name: "Download snapshot", exact: true }).click();
   const snapshot = await downloaded;
   await expect(snapshots).toBeHidden();
-  await button.click();
-  await snapshots.locator('input[type="file"]').setInputFiles(await snapshot.path());
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Open machine" }).click();
+  await (await chooser).setFiles({ name: "session.unt3os", mimeType: "application/octet-stream", buffer: await readFile(await snapshot.path()) });
   await snapshots.getByRole("button", { name: "Open workspace", exact: true }).click();
   await expect(snapshots).toBeHidden({ timeout: 30_000 });
-  const opened = page.getByRole("region", { name: "workspace-1" });
+  const opened = page.getByRole("region", { name: "session" });
   await expect(opened.locator("footer .state")).toHaveText("Running");
   await expect.poll(async () => (await getTools(page)).length).toBe(0);
 
-  await page.getByRole("button", { name: "Switch workspace: workspace-1" }).click();
+  await page.getByRole("button", { name: "Switch workspace: session" }).click();
   await page.locator(".menu-row").filter({ hasText: "playground" }).getByRole("button").first().click();
   await expect(original).toBeVisible();
   await expect(original.locator("footer .state")).toHaveText("Running");

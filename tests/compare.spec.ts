@@ -3,6 +3,7 @@ import { expect, test } from "@playwright/test";
 test("compares a script in separate Ubuntu guests with Dash and Bash", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("footer .state")).toHaveText("Running");
+  await page.getByRole("button", { name: "More actions" }).click();
   await page.getByRole("button", { name: "Compare shells" }).click();
   const dialog = page.getByRole("dialog", { name: "Compare shells" });
   await expect(dialog.locator('[data-state="ready"]')).toHaveCount(2);

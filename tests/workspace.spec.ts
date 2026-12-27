@@ -73,6 +73,7 @@ test("edits, checks and keeps independent Ubuntu workspaces", async ({ page }) =
   await first.getByRole("button", { name: "Refresh files" }).click();
   await expect(first.getByRole("button", { name: /shared\.txt/ })).toBeVisible();
 
+  await page.getByRole("button", { name: "Switch workspace: playground" }).click();
   await page.getByRole("button", { name: "New workspace" }).click();
   const createDialog = page.getByRole("dialog", { name: "New workspace" });
   await createDialog.getByLabel("Name").fill("second-ubuntu");
@@ -94,6 +95,7 @@ test("edits, checks and keeps independent Ubuntu workspaces", async ({ page }) =
   await second.getByRole("button", { name: "Refresh files" }).click();
   await expect(second.getByRole("button", { name: /shared\.txt/ })).toBeVisible();
 
+  await page.getByRole("button", { name: "More actions" }).click();
   await page.getByRole("link", { name: "Guide" }).click();
   await expect(page).toHaveURL(/\/guide$/);
   await expect(page.getByRole("dialog", { name: "Workspace guide" })).toBeVisible();

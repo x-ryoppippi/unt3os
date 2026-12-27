@@ -21,13 +21,14 @@ function wordmark(cols: number) {
 
 export function banner(system: string, cols: number) {
   const accent = "\x1b[38;2;195;172;255m";
+  const compact = cols < 52;
   return [
     ...wordmark(cols), "",
-    "\x1b[1m" + system + "\x1b[0m",
-    "\x1b[38;2;151;158;177mTemporary guest  ·  No host mounts  ·  Network off\x1b[0m",
+    "\x1b[1m" + (system.length > cols ? system.split(" · ")[0] : system) + "\x1b[0m",
+    "\x1b[38;2;151;158;177m" + (compact ? "No host mounts · Network off" : "Temporary guest  ·  No host mounts  ·  Network off") + "\x1b[0m",
     "",
-    "Try " + accent + "unt3os doctor\x1b[0m to check the guest tools.",
-    "Open " + accent + "Repro lab\x1b[0m to share a failing script.",
+    compact ? accent + "unt3os doctor\x1b[0m  Check tools" : "Try " + accent + "unt3os doctor\x1b[0m to check the guest tools.",
+    compact ? accent + "Repro lab\x1b[0m      Share a bug" : "Open " + accent + "Repro lab\x1b[0m to share a failing script.",
     "",
   ].join("\r\n") + "\r\n";
 }

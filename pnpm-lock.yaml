@@ -194,6 +194,9 @@ importers:
       '@lucide/solid':
         specifier: 1.96.0
         version: 1.96.0(solid-js@2.0.6)
+      '@pierre/highlights':
+        specifier: 0.7.0
+        version: 0.7.0
       '@solidjs/web':
         specifier: 2.0.6
         version: 2.0.6(solid-js@2.0.6)
@@ -666,6 +669,9 @@ packages:
 
   '@oxc-project/types@0.164.0':
     resolution: {integrity: sha512-1JjEcP70HexWwqyVcprAljkmeuPuX455ayiUrqnbXEt3NeN/N0+qxCkln3Gywccyd625TfmrqY3nwoLyKO6r6g==}
+
+  '@pierre/highlights@0.7.0':
+    resolution: {integrity: sha512-ALiK8nPxIRwgJbQonY4xNxIpakVidT9WYsYZ55JQVlI9jGGdpWB/tvllzseU1TMQTxfmJhOT2UISFz2agL2fEw==}
 
   '@playwright/test@1.66.1':
     resolution: {integrity: sha512-JDVkFvGJAOGyod8pCw6ts/Xz/IWaL0zo9VFLMRwZhrHocq2jEohmLJo1urZBTISHj2OGodaJX9y+O5Jpi85TgA==}
@@ -1714,6 +1720,8 @@ snapshots:
   '@nothing-but/utils@0.17.0': {}
 
   '@oxc-project/types@0.164.0': {}
+
+  '@pierre/highlights@0.7.0': {}
 
   '@playwright/test@1.66.1':
     dependencies:

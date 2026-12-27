@@ -5,6 +5,7 @@ import { runRepro, type Run } from "./runRepro";
 import { forEditor, fromEditor, lineEnding } from "./lineEndings";
 import { downloadFile } from "./download";
 import { GuestFrame } from "./Preview";
+import { CodeEditor } from "./CodeEditor";
 import ubuntu from "../.cache/ubuntu/manifest.json";
 import demoScript from "../guest/repro/run.sh?raw";
 import demoInput from "../guest/repro/input.txt?raw";
@@ -245,8 +246,7 @@ export default function Lab() {
                     <button class="lab-stop" onClick={() => job?.abort()}><Square />Stop</button>
                   </Show>
                 </div>
-                <textarea id="script" spellcheck={false} autocomplete="off" autocapitalize="off" autocorrect="off" wrap="off"
-                  value={forEditor(value().script)} onInput={e => edit("script", e.currentTarget.value)} />
+                <CodeEditor id="script" value={forEditor(value().script)} onInput={text => edit("script", text)} />
                 <label class="lab-heading" for="input"><FileText aria-hidden="true" />input.txt<Show when={ending("input") === "\r\n"}> · CRLF</Show></label>
                 <textarea id="input" spellcheck={false} autocomplete="off" autocapitalize="off" autocorrect="off"
                   value={forEditor(value().input)} onInput={e => edit("input", e.currentTarget.value)} />

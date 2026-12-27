@@ -25,6 +25,7 @@
     "@fontsource-variable/geist": "6.0.0",
     "@fontsource-variable/jetbrains-mono": "6.0.0",
     "@lucide/solid": "1.96.0",
+    "@pierre/highlights": "0.7.0",
     "@solidjs/web": "2.0.6",
     "@tanstack/solid-router": "2.0.0-rc.12",
     "@xterm/addon-fit": "0.11.0",

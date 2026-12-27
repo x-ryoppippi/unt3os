@@ -1,3 +1,4 @@
+from contextlib import contextmanager
 import io
 import os
 from pathlib import Path
@@ -67,14 +68,14 @@ class Manifest:
             self.files.append(name)
 
 
-def git(*args, data=None, index=None, limit=MIB):
+def git(*args, root=PROJECT, data=None, index=None, limit=MIB):
     env = dict(PATH=os.environ["PATH"], GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
                GIT_NO_REPLACE_OBJECTS="1", GIT_OPTIONAL_LOCKS="0")
     if index:
         env["GIT_INDEX_FILE"] = str(index)
     with subprocess.Popen(
         ["git", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", *args],
-        cwd=PROJECT, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+        cwd=root, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
         stderr=subprocess.DEVNULL,
     ) as proc:
         try:
@@ -89,15 +90,15 @@ def git(*args, data=None, index=None, limit=MIB):
                 proc.kill()
 
 
-def stage(files, index=None):
+def stage(files, index=None, *, root=PROJECT):
     if files:
-        git("update-index", "--add", "-z", "--stdin", index=index,
+        git("update-index", "--add", "-z", "--stdin", root=root, index=index,
             data=b"".join(name.encode() + b"\0" for name in files))
 
 
-def baseline():
+def baseline(root=PROJECT):
     mounted = read_mounts()
-    require(PROJECT.is_dir() and not PROJECT.is_symlink() and not mounted(PROJECT))
+    require(root.is_dir() and not root.is_symlink() and not mounted(root))
     manifest = Manifest()
 
     def scan(folder):
@@ -106,40 +107,47 @@ def baseline():
             directory = stat.S_ISDIR(info.st_mode)
             require(directory or (stat.S_ISREG(info.st_mode) and info.st_nlink == 1))
             require(not mounted(entry))
-            manifest.add(entry.relative_to(PROJECT).as_posix(), directory, 0 if directory else info.st_size)
+            manifest.add(entry.relative_to(root).as_posix(), directory, 0 if directory else info.st_size)
             if directory:
                 scan(entry)
 
-    scan(PROJECT)
-    metadata = PROJECT / ".git"
+    scan(root)
+    metadata = root / ".git"
     metadata.mkdir()
     try:
-        git("init", "-q", "--template=")
-        stage(manifest.files)
+        git("init", "-q", "--template=", root=root)
+        stage(manifest.files, root=root)
         git("-c", "user.name=unt3os", "-c", "user.email=guest@unt3os.invalid",
-            "commit", "-q", "--allow-empty", "-m", "Record the original project")
-        git("update-ref", BASE, "HEAD", "")
+            "commit", "-q", "--allow-empty", "-m", "Record the original project", root=root)
+        git("update-ref", BASE, "HEAD", "", root=root)
     except Exception:
         shutil.rmtree(metadata)
         raise
 
 
+@contextmanager
+def prepare():
+    require(not os.path.lexists(PROJECT))
+    with tempfile.TemporaryDirectory(dir=PROJECT.parent, prefix=".import-") as temp:
+        root = Path(temp) / "tree"
+        root.mkdir()
+        yield root
+        baseline(root)
+        require(not os.path.lexists(PROJECT))
+        root.rename(PROJECT)
+
+
 def sample():
-    PROJECT.mkdir()
-    try:
-        (PROJECT / "cart.py").write_text("def total(items):\n    return len(items)\n")
-        (PROJECT / "test.py").write_text(
+    with prepare() as root:
+        (root / "cart.py").write_text("def total(items):\n    return len(items)\n")
+        (root / "test.py").write_text(
             "from cart import total\n\n"
             "for basket, expected in [([2, 5], 7), ([], 0), ([4, 4, 1], 9)]:\n"
             "    actual = total(basket)\n"
             "    assert actual == expected, f'FAIL {basket} expected {expected}, got {actual}'\n"
             "print('PASS  3 baskets')\n"
         )
-        (PROJECT / ".gitignore").write_text("__pycache__/\n")
-        baseline()
-    except Exception:
-        shutil.rmtree(PROJECT)
-        raise
+        (root / ".gitignore").write_text("__pycache__/\n")
 
 
 def unpack():
@@ -163,10 +171,9 @@ def unpack():
             require(not item.flag_bits & 1)
             manifest.add(name, directory, item.file_size)
         require(manifest.files)
-        PROJECT.mkdir()
-        try:
+        with prepare() as root:
             for item in archive.infolist():
-                path = PROJECT / item.filename
+                path = root / item.filename
                 with archive.open(item) as source:
                     if item.is_dir():
                         path.mkdir(parents=True, exist_ok=True)
@@ -176,10 +183,6 @@ def unpack():
                         shutil.copyfileobj(source, target, 65536)
                         require(target.tell() == item.file_size)
                     path.chmod(0o755 if (item.external_attr >> 16) & 0o111 else 0o644)
-            baseline()
-        except Exception:
-            shutil.rmtree(PROJECT)
-            raise
 
 
 def patch():

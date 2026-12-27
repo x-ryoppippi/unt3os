@@ -66,6 +66,22 @@ test("Git ZIP round trip preserves the index and includes committed and working 
   assert.doesNotMatch(patch, /ignored|staged/);
 });
 
+test("an interrupted baseline leaves the project slot free for a new import", t => {
+  const { cwd, project, cli, zip } = fixture(t);
+  const archive = zip('z.writestr("app.py", "fixture")');
+  const interrupted = spawnSync("python3", ["-I", "-c", `import os, runpy, subprocess, sys
+subprocess.Popen = lambda *args, **kwargs: os._exit(75)
+sys.argv = [sys.argv[1], "import"]
+runpy.run_path(sys.argv[0], run_name="__main__")`, script], {
+    cwd, input: archive, env: { PATH: process.env.PATH },
+  });
+  assert.equal(interrupted.status, 75, interrupted.stderr?.toString());
+  assert.ok(!existsSync(project));
+  cli("import", archive);
+  assert.equal(readFileSync(join(project, "app.py"), "utf8"), "fixture");
+  assert.equal(cli("patch").length, 0);
+});
+
 test("the built-in task has a failing test and cannot replace an existing project", t => {
   const { project, cli } = fixture(t);
   cli("sample");

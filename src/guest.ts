@@ -1,9 +1,12 @@
 import { guestOperations } from "./guestOperations";
-import { memoryMiB, memoryFallbackMiB } from "./snapshot";
-import { loadDisk } from "./images";
+import { agentMemoryMiB, diskProfile, memoryMiB, memoryFallbackMiB } from "./snapshot";
+import { loadDisk, type DiskProfile } from "./images";
 import kernelUrl from "unkernel/unkernel.wasm?url";
 import type { ExecOptions, ExecResult, KernelSnapshot, Pty, WorkerKernel } from "unkernel/web";
 import instructions from "../guest/AGENTS.md?raw";
+import agentSetup from "../guest/agent-setup.sh?raw";
+import agentGuide from "../guest/agent.md?raw";
+import project from "../guest/project.py?raw";
 import readme from "../guest/README.md?raw";
 import hello from "../guest/hello.sh?raw";
 import check from "../guest/check.sh?raw";
@@ -19,6 +22,7 @@ export interface GuestCommands {
 
 export interface Guest extends GuestCommands {
   system: string;
+  profile: DiskProfile;
   snapshot(request: AbortSignal): Promise<KernelSnapshot>;
   shell(cols: number, rows: number): Promise<Pty>;
 }
@@ -38,14 +42,24 @@ const seed = {
 const env = { PATH: "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" };
 const workspace = { user: "root", cwd: "/workspace", env };
 
-async function initialise(vm: WorkerKernel, contents: "demo" | "empty", signal: AbortSignal) {
+type Contents = "demo" | "empty" | "agent";
+
+async function initialise(vm: WorkerKernel, contents: Contents, signal: AbortSignal) {
   const root = { user: "root", cwd: "/" };
   const setup = await vm.exec("/bin/sh", ["-ec", "mkdir -p /workspace /usr/local/bin; . /etc/os-release; printf '%s %s' \"$ID\" \"$(uname -m)\""], { ...root, signal });
   if (setup.exitCode || setup.stdout !== "ubuntu aarch64") {
     throw new Error(setup.stderr || "Unexpected Linux image: " + setup.stdout);
   }
 
-  const files = contents === "demo" ? seed : { "/usr/local/bin/unt3os": tools };
+  if (contents === "agent") {
+    const configured = await vm.exec("/bin/sh", ["-e"], { ...root, input: agentSetup, signal });
+    if (configured.exitCode !== 0) throw new Error("Could not prepare the Agent PC");
+  }
+  const files = contents === "agent" ? {
+    "/usr/local/bin/unt3os": tools,
+    "/workspace/AGENTS.md": agentGuide,
+    "/usr/local/lib/unt3os/project.py": project,
+  } : contents === "demo" ? seed : { "/usr/local/bin/unt3os": tools };
   for (const [path, input] of Object.entries(files)) {
     const saved = await vm.exec("/bin/sh", ["-c", 'cat > "$1"', "seed", path], { ...root, input, signal });
     if (saved.exitCode !== 0) throw new Error(saved.stderr || "Could not prepare " + path);
@@ -58,20 +72,21 @@ async function initialise(vm: WorkerKernel, contents: "demo" | "empty", signal: 
 export async function createGuest(
   signal: AbortSignal,
   progress: (percent: number) => void,
-  contents: "demo" | "empty" | KernelSnapshot = "demo",
+  contents: Contents | KernelSnapshot = "demo",
 ): Promise<Guest> {
   if (!crossOriginIsolated || !("Suspending" in WebAssembly)) {
     throw new Error("Use a browser with WebAssembly JSPI and cross-origin isolation, such as current Chrome on HTTPS or localhost.");
   }
-  const [distro, { createKernel }] = await Promise.all([loadDisk(signal, progress), import("unkernel/web")]);
+  const profile = typeof contents === "object" ? diskProfile(contents.disks[0]) : contents === "agent" ? "agent" : "ubuntu";
+  const [distro, { createKernel }] = await Promise.all([loadDisk(signal, progress, profile), import("unkernel/web")]);
   signal.throwIfAborted();
   const vm = await createKernel({
     worker: true,
     kernel: new URL(kernelUrl, location.href),
     kernelFetch: { cache: "default" },
     distro,
-    memoryMiB,
-    memoryFallbackMiB,
+    memoryMiB: profile === "agent" ? agentMemoryMiB : memoryMiB,
+    memoryFallbackMiB: profile === "agent" ? [] : memoryFallbackMiB,
     ...(typeof contents === "object" ? { restore: contents, transferRestore: true } : {}),
     signal,
   });
@@ -96,7 +111,7 @@ export async function createGuest(
     const { command, capture } = guestOperations();
     const combined = (request?: AbortSignal) => request ? AbortSignal.any([signal, request]) : signal;
     return {
-      system,
+      system, profile,
       async snapshot(request) {
         const active = combined(request);
         active.throwIfAborted();
@@ -121,9 +136,11 @@ export async function createGuest(
           terminal.resize(cols, rows);
           return terminal;
         }
-        return vm.spawn("/bin/bash", ["-i"], {
+        const agent = profile === "agent";
+        const args = agent ? ["--nofile=65536:1048576", "--", "/bin/bash", "-i"] : ["-i"];
+        return vm.spawn(agent ? "/usr/bin/prlimit" : "/bin/bash", args, {
           ...workspace, cols, rows, signal, detachable: true,
-          env: { ...env, force_color_prompt: "yes", TERM: "xterm-256color" },
+          env: { ...env, force_color_prompt: "yes", TERM: "xterm-256color", ...(agent ? { PYTHONDONTWRITEBYTECODE: "1" } : {}) },
         });
       }),
     };

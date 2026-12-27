@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { gzipSync, gunzipSync } from "node:zlib";
 import pins from "../scripts/images.json" with { type: "json" };
-import { openSnapshot, snapshotFile, snapshotStem } from "../src/snapshot.ts";
+import { agentMemoryMiB, diskProfile, openSnapshot, snapshotFile, snapshotStem } from "../src/snapshot.ts";
 
 test("snapshot stems keep safe punctuation without hidden paths or direction controls", () => {
   assert.equal(snapshotStem("  実験 2.1  "), "実験 2.1");
@@ -46,6 +46,21 @@ test("a compressed snapshot carries the sparse memory and terminal without a bro
   const raw = gunzipSync(new Uint8Array(await file.arrayBuffer()));
   assert.equal(raw.includes("blob:"), false);
   assert.equal(raw.readUInt32LE(12 + raw.readUInt32LE(8)), 1);
+});
+
+test("agent snapshots must pair the agent disk with the larger memory profile", async () => {
+  const memoryBytes = agentMemoryMiB * 1024 * 1024;
+  const disks = [{ ...header.disks[0], name: "agent", stamp: "sha256=" + pins.agent.sha256 }];
+  const { state } = await openSnapshot(packed({ memoryBytes, disks }));
+  assert.equal(diskProfile(state.disks[0]), "agent");
+  assert.equal(state.memory.length, memoryBytes);
+  state.disks[0]!.name = "blob:https://example.test/local";
+  const file = await snapshotFile({ state, screen: "" });
+  const reopened = await openSnapshot(file);
+  assert.deepEqual(reopened.state.disks, disks);
+  await assert.rejects(openSnapshot(packed({ disks })), /incompatible/iu);
+  await assert.rejects(openSnapshot(packed({ memoryBytes })), /incompatible/iu);
+  await assert.rejects(openSnapshot(packed({ memoryBytes, disks: [{ ...disks[0], name: "ubuntu" }] })), /incompatible/iu);
 });
 
 test("rejects incompatible guests and unexpected devices before boot", async () => {

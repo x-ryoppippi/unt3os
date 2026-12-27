@@ -73,7 +73,7 @@ export function Snapshots(props: {
       }
       setActivity("Resuming workspace…");
       const guest = await createGuest(signal, percent => {
-        setActivity(percent === 100 ? "Reconnecting terminal…" : "Verifying Ubuntu · " + percent + "%");
+        setActivity(percent === 100 ? "Reconnecting terminal…" : "Verifying disk · " + percent + "%");
       }, state);
       signal.throwIfAborted();
       const { resume } = props.actions;
@@ -86,7 +86,7 @@ export function Snapshots(props: {
       job = undefined;
       setActivity("");
       setError(file
-        ? "Could not open this snapshot. Check that the file is complete and uses the same Ubuntu image and kernel build."
+        ? "Could not open this snapshot. Check that the file is complete and uses the same base image and kernel build."
         : "Could not capture the running terminal. Your original workspace is still open.");
     }
   }

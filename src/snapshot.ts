@@ -1,8 +1,15 @@
 import type { KernelSnapshot } from "unkernel/web";
+import type { DiskProfile } from "./images";
 import pins from "../scripts/images.json" with { type: "json" };
 
 const MiB = 1024 * 1024;
 export const memoryMiB = 512;
+export const agentMemoryMiB = 1024;
+export function diskProfile(disk: { stamp?: unknown } | undefined): DiskProfile {
+  if (disk?.stamp === "sha256=" + pins.ubuntu.sha256) return "ubuntu";
+  if (disk?.stamp === "sha256=" + pins.agent.sha256) return "agent";
+  throw new Error("Incompatible disk in snapshot");
+}
 export const memoryFallbackMiB = [384, 256, 192, 128, 96, 64];
 const memorySizes = new Set([memoryMiB, ...memoryFallbackMiB].map(size => size * MiB));
 const pageBytes = 65536;
@@ -41,6 +48,7 @@ function parseHeader(bytes: Uint8Array) {
   catch { invalid(); }
   if (!record(header)) invalid();
   const disk = single(header.disks);
+  const profile = diskProfile({ stamp: disk?.stamp });
   const tty = single(header.ttys);
   const devices = header.devices;
   const screen = tty?.screen ?? "";
@@ -48,11 +56,11 @@ function parseHeader(bytes: Uint8Array) {
   if (
     header.version !== 1 || header.memory64 !== false || header.cpus !== 1 ||
     header.consoleSize !== 0 || header.inputBytes !== 0 ||
-    typeof memoryBytes !== "number" || !memorySizes.has(memoryBytes) ||
+    typeof memoryBytes !== "number" || (profile === "agent" ? memoryBytes !== agentMemoryMiB * MiB : !memorySizes.has(memoryBytes)) ||
     !integer(freeBytes, 0, memoryBytes) ||
     typeof monotonicMs !== "number" || !Number.isFinite(monotonicMs) || monotonicMs < 0 ||
     typeof fingerprint !== "string" || !fingerprint ||
-    !disk || disk.name !== "ubuntu" || disk.stamp !== "sha256=" + pins.ubuntu.sha256 ||
+    !disk || disk.name !== profile || typeof disk.stamp !== "string" ||
     disk.gen !== 0 || typeof disk.identity !== "string" ||
     !record(devices) || Object.keys(devices).length !== 1 || !record(devices.vsock) ||
     Object.keys(devices.vsock).length !== 2 || devices.vsock.guestCid !== 3 || devices.vsock.rxMax !== 32448 ||
@@ -65,7 +73,7 @@ function parseHeader(bytes: Uint8Array) {
   const metadata: Omit<KernelSnapshot, "memory"> = {
     version: 1, cpus: 1, memory64: false, consoleSize: 0, input: new Uint8Array(),
     freeBytes, monotonicMs, fingerprint,
-    disks: [{ name: disk.name, stamp: disk.stamp, gen: disk.gen, identity: disk.identity }],
+    disks: [{ name: profile, stamp: disk.stamp, gen: disk.gen, identity: disk.identity }],
     devices: { vsock: { guestCid: devices.vsock.guestCid, rxMax: devices.vsock.rxMax } },
     ttys: [{ id: tty.id, pid: tty.pid, pts: tty.pts, cols: tty.cols, rows: tty.rows }],
   };
@@ -81,7 +89,7 @@ export type Snapshot = { state: KernelSnapshot; screen: string };
 export async function snapshotFile({ state, screen }: Snapshot, signal?: AbortSignal) {
   const { encodeSnapshot } = await import("unkernel/web");
   signal?.throwIfAborted();
-  const disks = state.disks.map(disk => ({ ...disk, name: "ubuntu" }));
+  const disks = state.disks.map(disk => ({ ...disk, name: diskProfile(disk) }));
   const ttys = state.ttys?.map(tty => ({ ...tty, screen }));
   const bytes = encodeSnapshot({ ...state, disks, ttys });
   const offset = 12 + headerLength(bytes);
@@ -89,7 +97,9 @@ export async function snapshotFile({ state, screen }: Snapshot, signal?: AbortSi
   if (saved !== screen) invalid();
   if (!(bytes.buffer instanceof ArrayBuffer) || bytes.length !== offset + chunks * (4 + pageBytes)) invalid();
   const compressed = new Blob([bytes.buffer]).stream().pipeThrough(new CompressionStream("gzip"), { signal });
-  return new Response(compressed).blob();
+  const file = await new Response(compressed).blob();
+  if (file.size > maxFile) throw new Error("Snapshot is too large");
+  return file;
 }
 
 export async function openSnapshot(file: Blob, signal?: AbortSignal): Promise<Snapshot> {

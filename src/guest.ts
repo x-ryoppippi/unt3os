@@ -8,11 +8,7 @@ import check from "../guest/check.sh?raw";
 import report from "../guest/report.sh?raw";
 import tools from "../guest/unt3os?raw";
 
-export const images = {
-  ubuntu: "Ubuntu 26.04",
-  alpine: "Alpine Linux",
-} as const;
-export type Image = keyof typeof images;
+export const imageName = "Ubuntu 26.04";
 
 export interface GuestCommands {
   execBytes(file: string, args?: readonly string[], options?: Pick<ExecOptions, "input" | "maxBuffer" | "signal">): Promise<ExecResult<Uint8Array>>;
@@ -33,11 +29,11 @@ const seed = {
   "/workspace/report.sh": report,
 };
 
-export async function createGuest(image: Image, signal: AbortSignal, progress: (percent: number) => void, contents: "demo" | "empty" = "demo"): Promise<Guest> {
+export async function createGuest(signal: AbortSignal, progress: (percent: number) => void, contents: "demo" | "empty" = "demo"): Promise<Guest> {
   if (!crossOriginIsolated || !("Suspending" in WebAssembly)) {
     throw new Error("Use a browser with WebAssembly JSPI and cross-origin isolation, such as current Chrome on HTTPS or localhost.");
   }
-  const [distro, { createKernel }] = await Promise.all([loadDisk(image, signal, progress), import("unkernel/web")]);
+  const [distro, { createKernel }] = await Promise.all([loadDisk(signal, progress), import("unkernel/web")]);
   signal.throwIfAborted();
   const vm = await createKernel({
     worker: true,
@@ -53,7 +49,7 @@ export async function createGuest(image: Image, signal: AbortSignal, progress: (
     signal.throwIfAborted();
     const root = { user: "root", cwd: "/" };
     const setup = await vm.exec("/bin/sh", ["-ec", "mkdir -p /workspace /usr/local/bin; . /etc/os-release; printf '%s %s' \"$ID\" \"$(uname -m)\""], { ...root, signal });
-    if (setup.exitCode || setup.stdout !== image + " aarch64") {
+    if (setup.exitCode || setup.stdout !== "ubuntu aarch64") {
       throw new Error(setup.stderr || "Unexpected Linux image: " + setup.stdout);
     }
 
@@ -76,7 +72,7 @@ export async function createGuest(image: Image, signal: AbortSignal, progress: (
       exec: (file, args = [], options) => vm.exec(file, args, {
         ...workspace, maxBuffer: 128 * 1024, ...options, signal: combined(options?.signal), encoding: "utf8",
       }),
-      shell: (cols, rows) => vm.spawn(image === "ubuntu" ? "/bin/bash" : "/bin/sh", ["-i"], {
+      shell: (cols, rows) => vm.spawn("/bin/bash", ["-i"], {
         ...workspace, cols, rows, signal,
         env: { ...env, PS1: "\\[\\e[1;32m\\]\\w\\[\\e[0m\\] # ", TERM: "xterm-256color" },
       }),

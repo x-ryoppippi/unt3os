@@ -9,7 +9,7 @@ import {
 import { Preview, type Output } from "./Preview";
 import { AgentTools } from "./AgentTools";
 import { Terminal } from "./Terminal";
-import { type Guest, type Image, images, createGuest } from "./guest";
+import { type Guest, imageName, createGuest } from "./guest";
 import { listFiles, readText, saveText, type WorkspaceFile } from "./files";
 import { forEditor, fromEditor, lineEnding, type LineEnding } from "./lineEndings";
 import { banner } from "./banner";
@@ -30,7 +30,7 @@ function guestDocument(name: string, text: string): Document {
 type Result = { command: string; output: string; passed?: boolean };
 const message = (error: unknown) => error instanceof Error ? error.message : String(error);
 
-export function Workspace(props: { name: string; image: Image; active: boolean; restart: () => void; compare: (script: string) => void }) {
+export function Workspace(props: { name: string; active: boolean; restart: () => void; compare: (script: string) => void }) {
   const lifetime = new AbortController();
   let terminal: XTerm;
   let guest: Guest | undefined;
@@ -116,7 +116,7 @@ export function Workspace(props: { name: string; image: Image; active: boolean; 
   async function boot(term: XTerm) {
     terminal = term;
     try {
-      guest = await createGuest(props.image, lifetime.signal, setProgress);
+      guest = await createGuest(lifetime.signal, setProgress);
       lifetime.signal.throwIfAborted();
       if (matchMedia("(min-width: 1031px)").matches) await showReport();
       lifetime.signal.throwIfAborted();
@@ -320,7 +320,7 @@ export function Workspace(props: { name: string; image: Image; active: boolean; 
             setDimensions(cols + " × " + rows);
             pty?.resize(cols, rows);
           }} />
-          <Show when={status() === "Starting"}><div class="loading"><LoaderCircle />{progress() < 100 ? "Loading " + images[props.image] + " · " + progress() + "%" : "Starting " + images[props.image] + "…"}</div></Show>
+          <Show when={status() === "Starting"}><div class="loading"><LoaderCircle />{progress() < 100 ? "Loading " + imageName + " · " + progress() + "%" : "Starting " + imageName + "…"}</div></Show>
           <Show when={status() === "Exited"}><button class="reopen" onClick={() => void shell()}>Open another shell</button></Show>
         </div>
         <Show when={editing() && doc()}>{current =>
@@ -346,7 +346,7 @@ export function Workspace(props: { name: string; image: Image; active: boolean; 
       }</Show>
       <footer>
         <span class={["state", status().toLowerCase()]}><i />{status()}</span>
-        <span><Cpu />{images[props.image]}</span>
+        <span><Cpu />{imageName}</span>
         <span class="wide">{dimensions()}</span>
         <div class="spacer" />
         <Show when={props.active && available() && guest}>{instance =>

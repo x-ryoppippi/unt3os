@@ -1,27 +1,28 @@
 import { createSignal, onSettled, Show, untrack } from "solid-js";
 import { CircleCheck, CircleX, LoaderCircle, Play, Square, X } from "@lucide/solid";
-import { createGuest, images, type Image } from "./guest";
+import { createGuest } from "./guest";
 import { forEditor, fromEditor, lineEnding } from "./lineEndings";
 import "./compare.css";
 
 const limit = 32 * 1024;
 const encoder = new TextEncoder();
 const sample = `#!/bin/sh
-set -eu
-. /etc/os-release
-printf 'Distribution: %s\\n' "$PRETTY_NAME"
-printf 'Kernel: %s\\n' "$(uname -r)"
-printf 'Architecture: %s\\n' "$(uname -m)"
-printf 'Package manager: '
-command -v apt-get || command -v apk
+# Bash supports arrays. Dash stops with a syntax error.
+shells=(dash bash)
+printf 'shells: %s\\n' "\${shells[*]}"
 `;
 
+const shells = [
+  { id: "sh", name: "Dash", command: "/bin/sh" },
+  { id: "bash", name: "Bash", command: "/bin/bash" },
+] as const;
+type Shell = (typeof shells)[number]["id"];
 type State = "ready" | "preparing" | "running" | "finished" | "failed" | "stopped";
 type Result = { state: State; progress: number; output: string; error?: string; exitCode?: number | null };
-type Results = Record<Image, Result>;
+type Results = Record<Shell, Result>;
 const freshResults = (): Results => ({
-  ubuntu: { state: "ready", progress: 0, output: "" },
-  alpine: { state: "ready", progress: 0, output: "" },
+  sh: { state: "ready", progress: 0, output: "" },
+  bash: { state: "ready", progress: 0, output: "" },
 });
 
 export function Compare(props: { initial: string | undefined; close: () => void }) {
@@ -52,9 +53,9 @@ export function Compare(props: { initial: string | undefined; close: () => void 
     return null;
   };
 
-  function update(image: Image, patch: Partial<Result>) {
+  function update(shell: Shell, patch: Partial<Result>) {
     if (disposed) return;
-    setResults(current => ({ ...current, [image]: { ...current[image], ...patch } }));
+    setResults(current => ({ ...current, [shell]: { ...current[shell], ...patch } }));
   }
 
   function cancel() {
@@ -75,20 +76,20 @@ export function Compare(props: { initial: string | undefined; close: () => void 
     setStopping(false);
     setError("");
     setResults({
-      ubuntu: { state: "preparing", progress: 0, output: "" },
-      alpine: { state: "preparing", progress: 0, output: "" },
+      sh: { state: "preparing", progress: 0, output: "" },
+      bash: { state: "preparing", progress: 0, output: "" },
     });
 
-    await Promise.all((Object.keys(images) as Image[]).map(async image => {
+    await Promise.all(shells.map(async shell => {
       const guestController = new AbortController();
       const guestSignal = AbortSignal.any([runSignal, guestController.signal]);
       let commandTimeout: AbortSignal | undefined;
       try {
-        const guest = await createGuest(image, guestSignal, progress => update(image, { progress }));
+        const guest = await createGuest(guestSignal, progress => update(shell.id, { progress }));
         guestSignal.throwIfAborted();
-        update(image, { state: "running", progress: 100 });
+        update(shell.id, { state: "running", progress: 100 });
         commandTimeout = AbortSignal.timeout(30_000);
-        const response = await guest.exec("/bin/sh", ["-s"], {
+        const response = await guest.exec(shell.command, ["-s"], {
           input,
           maxBuffer: limit,
           signal: AbortSignal.any([guestSignal, commandTimeout]),
@@ -97,16 +98,16 @@ export function Compare(props: { initial: string | undefined; close: () => void 
           response.stdout,
           response.stderr ? `\n[stderr]\n${response.stderr}` : "",
         ].join("").slice(0, limit);
-        update(image, { state: "finished", output, exitCode: response.exitCode });
+        update(shell.id, { state: "finished", output, exitCode: response.exitCode });
       } catch (reason) {
         if (controller.signal.aborted) {
-          update(image, { state: "stopped" });
+          update(shell.id, { state: "stopped" });
           return;
         }
         const scriptTimedOut = commandTimeout?.aborted;
         const timedOut = runSignal.aborted;
         if (scriptTimedOut) guestController.abort();
-        update(image, {
+        update(shell.id, {
           state: "failed",
           error: scriptTimedOut
             ? "The script exceeded its 30-second limit."
@@ -144,7 +145,7 @@ export function Compare(props: { initial: string | undefined; close: () => void 
         <div>
           <p class="compare-eyebrow">Disposable environments</p>
           <h2 id="compare-title">Compare shells</h2>
-          <p class="compare-intro">Run the same script in fresh Ubuntu and Alpine guests. Each guest is temporary and has no host files mounted.</p>
+          <p class="compare-intro">Run the same script under Dash and Bash in separate Ubuntu guests. Neither guest can see your workspace files.</p>
         </div>
         <button class="icon" aria-label="Close comparison" onClick={() => dialog.close()}><X /></button>
       </div>
@@ -163,7 +164,7 @@ export function Compare(props: { initial: string | undefined; close: () => void 
       />
 
       <div class="compare-actions">
-        <span class="compare-hint">stdin · /bin/sh · {size().toLocaleString()} / {limit.toLocaleString()} bytes · 30 s per script</span>
+        <span class="compare-hint">stdin · /bin/sh vs /bin/bash · {size().toLocaleString()} / {limit.toLocaleString()} bytes · 30 s per script</span>
         <Show when={busy()} fallback={
           <button class="primary compare-run" disabled={!script().trim() || size() > limit} onClick={() => void compare()}>
             <Play />Run on both
@@ -178,14 +179,14 @@ export function Compare(props: { initial: string | undefined; close: () => void 
         <p role="status" class="compare-error">Script changed. The results below belong to the previous script.</p>
       </Show>
       <div class="compare-results" aria-live="polite">
-        {(["ubuntu", "alpine"] as const).map(image => {
-          const result = () => results()[image];
+        {shells.map(shell => {
+          const result = () => results()[shell.id];
           return (
-            <section class="compare-card" data-state={result().state} aria-label={images[image]}>
+            <section class="compare-card" data-state={result().state} aria-label={shell.name}>
               <div class="compare-card-heading">
                 <div>
-                  <h3>{image === "ubuntu" ? "Ubuntu" : "Alpine"}</h3>
-                  <span class="compare-version">{image === "ubuntu" ? "26.04 · glibc · apt" : "musl · apk"}</span>
+                  <h3>{shell.name}</h3>
+                  <span class="compare-version">{shell.command}</span>
                 </div>
                 <span class={[
                   "compare-status",
@@ -204,7 +205,7 @@ export function Compare(props: { initial: string | undefined; close: () => void 
           );
         })}
       </div>
-      <p class="compare-footnote">Opening the dialog does not execute the script. Each run starts two new guests, then stops them when it finishes.</p>
+      <p class="compare-footnote">Opening the dialog does not execute the script. Each run starts two new Ubuntu guests, then stops them when it finishes.</p>
     </dialog>
   );
 }

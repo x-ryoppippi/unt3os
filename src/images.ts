@@ -1,14 +1,10 @@
 import type { HttpDiskSpec } from "unkernel/web";
-import pins from "../scripts/images.json";
 import ubuntu from "../.cache/ubuntu/manifest.json";
-import type { Image } from "./guest";
 
 declare const __IMAGE_ORIGIN__: string;
 const imageRoot = __IMAGE_ORIGIN__
   ? __IMAGE_ORIGIN__ + "/" + ubuntu.sha256 + "/runtime/"
   : import.meta.env.DEV ? "/.cache/images/" : "/runtime/";
-
-const { alpine } = pins;
 
 type Block = { size: number; sha256: string };
 
@@ -33,14 +29,14 @@ async function readBlock(cache: Cache | undefined, slot: string, block: Block) {
   }
 }
 
-async function fetchBlock(cache: Cache | undefined, image: Image, index: number, block: Block, signal: AbortSignal) {
+async function fetchBlock(cache: Cache | undefined, index: number, block: Block, signal: AbortSignal) {
   // Reuse a fixed set of slots across releases so old images do not accumulate.
-  const slot = "/runtime/" + image + "/" + index;
+  const slot = "/runtime/ubuntu/" + index;
   const cached = await readBlock(cache, slot, block);
   signal.throwIfAborted();
   if (cached) return cached;
 
-  const name = image === "ubuntu" ? block.sha256 + ".bin" : alpine.name;
+  const name = block.sha256 + ".bin";
   const response = await fetch(imageRoot + name, {
     signal,
     credentials: "omit",
@@ -54,15 +50,13 @@ async function fetchBlock(cache: Cache | undefined, image: Image, index: number,
   return bytes;
 }
 
-export async function loadDisk(image: Image, signal: AbortSignal, progress: (percent: number) => void): Promise<HttpDiskSpec> {
-  const blocks = image === "ubuntu" ? ubuntu.chunks : [alpine];
-  const size = image === "ubuntu" ? ubuntu.size : alpine.size;
+export async function loadDisk(signal: AbortSignal, progress: (percent: number) => void): Promise<HttpDiskSpec> {
   let loaded = 0;
   const cache = await imageCache();
-  const parts = await Promise.all(blocks.map(async (block, index) => {
-    const part = await fetchBlock(cache, image, index, block, signal);
+  const parts = await Promise.all(ubuntu.chunks.map(async (block, index) => {
+    const part = await fetchBlock(cache, index, block, signal);
     loaded += part.size;
-    progress(Math.floor(loaded * 100 / size));
+    progress(Math.floor(loaded * 100 / ubuntu.size));
     return part;
   }));
 

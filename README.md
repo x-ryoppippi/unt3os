@@ -12,7 +12,7 @@ Open an Ubuntu shell in a browser tab and give someone a link to a bug they can 
 | --- | --- |
 | Hand a small regression to someone reading an issue | **Repro lab** shares a script, input and image identity. The recipient needs only a compatible browser. |
 | Try an agent's shell commands without sharing a home directory | **Workbench** opens a temporary root shell, a file editor and a sandboxed view of HTML generated inside the guest. |
-| Check an assumption about the shell or tools | **Compare** runs one script in fresh Ubuntu and Alpine guests and shows both outputs and exit statuses. |
+| Check shell portability | **Compare** runs one script under Dash and Bash in separate Ubuntu guests and shows both outputs and exit statuses. |
 | Keep a checkout alive overnight, sign in to cloud services, use hardware or run a full desktop | A dedicated t3os machine or a persistent VM such as UTM is a better fit. Tabs can be suspended or closed. |
 
 ## Run locally
@@ -32,7 +32,7 @@ Open [the workbench](http://127.0.0.1:5213/). Use a recent Chromium browser with
 
 ### Inside Ubuntu
 
-The default image includes Git, ripgrep, jq and Python 3 with its standard library. The builder verifies each Ubuntu archive against [the package lock](scripts/devkit/packages.lock) before an offline container extracts it. It checks an ARM64 base image pinned by digest, fixes the filesystem timestamp, then verifies the finished EROFS disk against [its SHA-256](scripts/images.json). The additional packages are extracted without maintainer scripts. The base package database does not track them. Use `unt3os doctor --json` to see the commands present.
+The Ubuntu image includes Git, ripgrep, jq and Python 3 with its standard library. The builder verifies each Ubuntu archive against [the package lock](scripts/devkit/packages.lock) before an offline container extracts it. It checks an ARM64 base image pinned by digest, fixes the filesystem timestamp, then verifies the finished EROFS disk against [its SHA-256](scripts/images.json). The additional packages are extracted without maintainer scripts. The base package database does not track them. Use `unt3os doctor --json` to see the commands present.
 
 Try a local review cycle in a fresh Ubuntu workspace.
 
@@ -97,7 +97,7 @@ Reads are enabled until disconnected. A write or run needs approval each time. S
 
 The UI uses Solid 2 and TanStack Router. A browser Web Worker runs the Unkernel WASM. [Cloudflare static assets](https://developers.cloudflare.com/workers/static-assets/) serve the application without an application Worker script or backend API. Keep `_headers` and SPA routing intact on a dedicated origin.
 
-The default build serves the guest disks from the app origin. Ubuntu is divided into 4 MiB content-addressed blocks, below the [25 MiB static asset limit](https://developers.cloudflare.com/workers/platform/limits/). On first boot the browser downloads the selected image, checks its integrity and constructs a local Blob for range reads. Ubuntu currently weighs 83.3 MB across 20 blocks. The optional Alpine image weighs 4.0 MB. The browser also fetches the shared Unkernel runtime. No remote Range endpoint is needed.
+The default build serves the Ubuntu disk from the app origin. Ubuntu is divided into 4 MiB content-addressed blocks, below the [25 MiB static asset limit](https://developers.cloudflare.com/workers/platform/limits/). On first boot the browser downloads the image, checks its integrity and constructs a local Blob for range reads. Ubuntu currently weighs 83.3 MB across 20 blocks. The browser also fetches the shared Unkernel runtime. No remote Range endpoint is needed.
 
 When Cache Storage is available, the page stores just the original read-only image blocks in `unt3os-images-v1`. It verifies each block against SHA-256 before reuse and replaces missing or stale blocks. A guest’s changes stay in memory. Browser eviction, private browsing and storage limits can cause a new download. The [R2 guide](docs/r2.md) covers moving the disks to a public custom domain, CORS, caching and staging. This is optional.
 

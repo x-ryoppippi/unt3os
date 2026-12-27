@@ -29,7 +29,7 @@ export function Guide() {
       <h3>Keep your work</h3>
       <p>Download files you want to keep. A restart, closing a workspace or reloading the page discards that workspace’s memory and files. Switching workspaces keeps them running.</p>
       <h3>What runs here?</h3>
-      <p>t3os gives coding agents a machine of their own. unt3os adapts that idea for short experiments with Unkernel. Ubuntu includes Git, Python, jq and ripgrep. Compare runs one script on Ubuntu and Alpine. A persistent VM suits unattended work and large checkouts.</p>
+      <p>t3os gives coding agents a machine of their own. unt3os adapts that idea for short experiments with Unkernel. Ubuntu includes Git, Python, jq and ripgrep. Compare runs the same script in Bash and Dash in separate Ubuntu guests. A persistent VM suits unattended work and large checkouts.</p>
       <p>Agent tools can connect a compatible WebMCP client. The upstream x86 installer, T3 Code and hosted AI services are not included.</p>
     </dialog>
   );

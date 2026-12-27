@@ -118,11 +118,8 @@ dialog p, dialog li { font-size: 13.5px; line-height: 1.65; color: #bfc2cf; marg
 dialog ol { padding-left: 18px; }
 dialog a { color: var(--active); text-decoration: underline; }
 dialog code, dialog kbd { color: var(--active); }
-dialog label, legend { display: block; font-size: 13px; padding: 0; color: #dadbe3; }
-dialog input:not([type=radio]) { width: 100%; border-radius: 7px; border: 1px solid #41434c; padding: 10px 12px; margin: 6px 0; background: #121419; }
-fieldset { border: none; padding: 0; margin: 12px 0; }
-.choice { display: flex; align-items: center; gap: 8px; cursor: pointer; margin: 9px 0; }
-input[type=radio] { margin: 0; accent-color: var(--active); }
+dialog label { display: block; font-size: 13px; padding: 0; color: #dadbe3; }
+dialog input:not([type=file]) { width: 100%; border-radius: 7px; border: 1px solid #41434c; padding: 10px 12px; margin: 6px 0; background: #121419; }
 dialog .primary { margin-top: 16px; width: 100%; }
 .shade, .mobile { display: none; }
 @media (min-width: 761px) and (max-width: 865px) {

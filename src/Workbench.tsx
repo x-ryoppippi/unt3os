@@ -1,16 +1,15 @@
 import { createSignal, For, Show, onSettled } from "solid-js";
 import { Link, Outlet } from "@tanstack/solid-router";
 import { BookOpen, Box, Check, ChevronDown, Columns2, FlaskConical, Plus, X } from "@lucide/solid";
-import { images, type Image } from "./guest";
+import { imageName } from "./guest";
 import { Compare } from "./Compare";
 import { Workspace } from "./Workspace";
 
 interface Session {
   name: string;
-  image: Image;
 }
 
-const first: Session = { name: "playground", image: "ubuntu" };
+const first: Session = { name: "playground" };
 const limit = 3;
 
 export function WorkbenchLayout() {
@@ -21,7 +20,6 @@ function Workbench() {
   const [sessions, setSessions] = createSignal([first]);
   const [active, setActive] = createSignal(first);
   const [name, setName] = createSignal("");
-  const [image, setImage] = createSignal<Image>(first.image);
   const [menu, setMenu] = createSignal(false);
   const [comparison, setComparison] = createSignal<{ script?: string }>();
   let dialog!: HTMLDialogElement;
@@ -67,7 +65,6 @@ function Workbench() {
     let id = 1;
     while (sessions().some(s => s.name === "workspace-" + id)) id++;
     setName("workspace-" + id);
-    setImage(first.image);
     setMenu(false);
     dialog.showModal();
     queueMicrotask(() => input.select());
@@ -77,7 +74,7 @@ function Workbench() {
 
   function create() {
     if (!name().trim() || duplicate() || sessions().length >= limit) return;
-    const next = { name: name().trim(), image: image() };
+    const next = { name: name().trim() };
     setSessions(sessions => [...sessions, next]);
     select(next);
     dialog.close();
@@ -97,7 +94,7 @@ function Workbench() {
               <For each={sessions()}>{session =>
                 <div class="menu-row">
                   <button onClick={() => select(session)}>
-                    <Box /><span>{session.name}<small>{images[session.image]}</small></span>
+                    <Box /><span>{session.name}<small>{imageName}</small></span>
                     <Show when={active() === session}><Check /></Show>
                   </button>
                   <Show when={sessions().length > 1}>
@@ -118,7 +115,7 @@ function Workbench() {
         </button>
       </header>
       <For each={sessions()}>{session =>
-        <Workspace name={session.name} image={session.image} active={session === active()} restart={() => restart(session)} compare={script => setComparison({ script })} />
+        <Workspace name={session.name} active={session === active()} restart={() => restart(session)} compare={script => setComparison({ script })} />
       }</For>
       <Show when={comparison()}>{initial =>
         <Compare initial={initial().script} close={() => setComparison(undefined)} />
@@ -132,14 +129,7 @@ function Workbench() {
           <label for="workspace-name">Name</label>
           <input id="workspace-name" ref={input} required maxlength={32} autocomplete="off" value={name()} onInput={e => setName(e.currentTarget.value)} />
           <Show when={duplicate()}><p class="error">This name is already in use.</p></Show>
-          <fieldset>
-            <legend>Linux image</legend>
-            <For each={Object.entries(images)}>{([key, label]) =>
-              <label class="choice"><input type="radio" name="image" checked={image() === key}
-                onChange={() => setImage(key === "ubuntu" ? "ubuntu" : "alpine")} />{label}</label>
-            }</For>
-          </fieldset>
-          <p>Runs in its own temporary guest. Files stay in this tab until you close or reload it.</p>
+          <p>Starts a fresh {imageName} guest. Files stay in this tab until you close or reload it.</p>
           <button type="submit" class="primary" disabled={!name().trim() || duplicate()}>Create workspace</button>
         </form>
       </dialog>

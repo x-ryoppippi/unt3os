@@ -31,7 +31,7 @@ async function editHello(workspace: Locator, expected: string, replacement: stri
   await expect(save).toBeDisabled();
 }
 
-test("edits, checks and keeps independent Alpine workspaces", async ({ page }) => {
+test("edits, checks and keeps independent Ubuntu workspaces", async ({ page }) => {
   test.setTimeout(240_000);
   await page.goto("/");
 
@@ -75,14 +75,14 @@ test("edits, checks and keeps independent Alpine workspaces", async ({ page }) =
 
   await page.getByRole("button", { name: "New workspace" }).click();
   const createDialog = page.getByRole("dialog", { name: "New workspace" });
-  await createDialog.getByLabel("Name").fill("alpine-e2e");
-  await createDialog.getByRole("radio", { name: "Alpine Linux" }).check();
+  await createDialog.getByLabel("Name").fill("second-ubuntu");
+  await expect(createDialog.getByRole("radio")).toHaveCount(0);
   await createDialog.getByRole("button", { name: "Create workspace" }).click();
 
-  const second = page.getByRole("region", { name: "alpine-e2e" });
+  const second = page.getByRole("region", { name: "second-ubuntu" });
   await waitForRunning(second);
-  await expect(page.getByRole("button", { name: "Switch workspace: alpine-e2e" })).toBeVisible();
-  await expect(second.locator("footer")).toContainText("Alpine Linux");
+  await expect(page.getByRole("button", { name: "Switch workspace: second-ubuntu" })).toBeVisible();
+  await expect(second.locator("footer")).toContainText("Ubuntu 26.04");
   await expect(second.getByRole("button", { name: /shared\.txt/ })).toHaveCount(0);
 
   await runInTerminal(
@@ -100,7 +100,7 @@ test("edits, checks and keeps independent Alpine workspaces", async ({ page }) =
   await page.getByRole("button", { name: "Close guide" }).click();
   await expect(page).toHaveURL(/\/$/);
 
-  await expect(page.getByRole("button", { name: "Switch workspace: alpine-e2e" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Switch workspace: second-ubuntu" })).toBeVisible();
   await runInTerminal(
     page,
     second,
@@ -108,7 +108,7 @@ test("edits, checks and keeps independent Alpine workspaces", async ({ page }) =
     "SECOND_AFTER_42",
   );
 
-  await page.getByRole("button", { name: "Switch workspace: alpine-e2e" }).click();
+  await page.getByRole("button", { name: "Switch workspace: second-ubuntu" }).click();
   await page.locator(".menu-row").filter({ hasText: "playground" }).getByRole("button").first().click();
   await expect(first).toBeVisible();
   await expect(first.getByRole("button", { name: /shared\.txt/ })).toBeVisible();

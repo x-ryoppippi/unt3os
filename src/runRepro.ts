@@ -19,7 +19,7 @@ export async function runRepro(
   const lifetime = new AbortController();
   const job = AbortSignal.any([signal, lifetime.signal, AbortSignal.timeout(90_000)]);
   try {
-    const guest = await createGuest("ubuntu", job, percent => {
+    const guest = await createGuest(job, percent => {
       progress(percent === 100 ? "Starting Ubuntu…" : "Loading Ubuntu · " + percent + "%");
     }, "empty");
 

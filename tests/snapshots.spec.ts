@@ -146,3 +146,26 @@ test("keeps the source running when a snapshot belongs to another kernel", async
   await expect(page.locator(".workspace")).toHaveCount(1);
   await terminal(page, "echo STILL_$((turn+3))", "STILL_42");
 });
+
+test("resuming a screen does not send a second terminal reply to a pending read", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.goto("/");
+  await running(page);
+  const query = "stty -echo; printf '\\033[6n'; read -rd R answer; stty echo; echo 'QUERY-'done; read -r typed; printf 'GOT-%s-END\\n' \"${#typed}\"";
+  await terminal(page, query, "QUERY-done");
+  const file = await download(page);
+  for (const action of ["duplicate", "file"]) {
+    await showSnapshots(page);
+    const dialog = snapshots(page);
+    if (action === "file") {
+      await dialog.locator("input[type=file]").setInputFiles(file);
+      await dialog.getByRole("button", { name: "Open workspace" }).click();
+    } else {
+      await dialog.getByRole("button", { name: "Duplicate workspace" }).click();
+    }
+    await expect(dialog).toBeHidden({ timeout: 30_000 });
+    await running(page);
+    await expect(workspace(page).getByRole("region", { name: "Guest terminal" })).toContainText("QUERY-done");
+    await terminal(page, "hello", "GOT-5-END");
+  }
+});

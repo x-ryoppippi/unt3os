@@ -1,8 +1,29 @@
 import { FitAddon } from "@xterm/addon-fit";
+import { SerializeAddon } from "@xterm/addon-serialize";
+import { maxScreen } from "./snapshot";
 import { Terminal as XTerm } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import { onSettled } from "solid-js";
 import "./terminal.css";
+
+export function saveScreen(terminal: XTerm) {
+  const addon = new SerializeAddon();
+  terminal.loadAddon(addon);
+  try {
+    const recent = addon.serialize({ scrollback: 50 });
+    if (recent.length <= maxScreen) return recent;
+    const viewport = addon.serialize({ scrollback: 0 });
+    return viewport.length <= maxScreen ? viewport : "";
+  } finally { addon.dispose(); }
+}
+
+export async function restoreScreen(terminal: XTerm, saved: { screen: string; cols: number; rows: number }) {
+  const { cols, rows } = terminal;
+  // Reflow from the original size without letting a file create an unbounded grid.
+  if (saved.cols <= 512 && saved.rows <= 256) terminal.resize(saved.cols, saved.rows);
+  await new Promise<void>(resolve => terminal.write(saved.screen, resolve));
+  terminal.resize(cols, rows);
+}
 
 export type TerminalProps = {
   label?: string;

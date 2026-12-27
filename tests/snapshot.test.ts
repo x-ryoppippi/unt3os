@@ -26,11 +26,15 @@ function packed(fields: Record<string, unknown> = {}, pages = [1]) {
 }
 
 test("a compressed snapshot carries the sparse memory and terminal without a browser URL", async () => {
-  const state = await openSnapshot(packed());
+  const { state } = await openSnapshot(packed());
   assert.equal(state.memory[65536], 42);
   assert.deepEqual(state.ttys, header.ttys);
   state.disks[0]!.name = "blob:https://example.com/temporary";
-  const file = await snapshotFile(state);
+  const screen = "Saved prompt > ";
+  const file = await snapshotFile({ state, screen });
+  const restored = await openSnapshot(file);
+  assert.equal(restored.screen, screen);
+  assert.deepEqual(restored.state.ttys, header.ttys);
   assert.ok(file.size < 1024);
   const raw = gunzipSync(new Uint8Array(await file.arrayBuffer()));
   assert.equal(raw.includes("blob:"), false);
@@ -43,7 +47,7 @@ test("rejects incompatible guests and unexpected devices before boot", async () 
     { monotonicMs: -1 }, { inputBytes: 1 }, { fingerprint: null },
     { disks: [{ ...header.disks[0], stamp: "sha256=other" }] }, { disks: [] },
     { devices: { ...header.devices, network: { mac: [] } } },
-    { ttys: [] }, { ttys: [{ ...header.ttys[0], id: "invalid" }] },
+    { ttys: [{ ...header.ttys[0], screen: 42 }] }, { ttys: [] }, { ttys: [{ ...header.ttys[0], id: "invalid" }] },
   ];
   for (const fields of cases) await assert.rejects(openSnapshot(packed(fields)), /incompatible/iu);
 });
@@ -60,7 +64,7 @@ test("rejects damaged compression, large files and aborted reads", async () => {
   await assert.rejects(openSnapshot(file.slice(0, -1)));
   await assert.rejects(openSnapshot(new Blob([gzipSync("not a checkpoint")])), /invalid/iu);
   class Oversized extends Blob {
-    override get size() { return 514 * 1024 * 1024; }
+    override get size() { return 515 * 1024 * 1024; }
     override stream(): never { throw new Error("Should never read"); }
   }
   await assert.rejects(openSnapshot(new Oversized()), /too large/iu);
@@ -69,10 +73,10 @@ test("rejects damaged compression, large files and aborted reads", async () => {
 
 test("supports only the configured guest sizes and checks each page against the actual size", async () => {
   const memoryBytes = 384 * 1024 * 1024;
-  const state = await openSnapshot(packed({ memoryBytes }, [6143]));
+  const { state } = await openSnapshot(packed({ memoryBytes }, [6143]));
   assert.equal(state.memory.length, memoryBytes);
   assert.equal(state.memory[memoryBytes - 65536], 42);
-  const file = await snapshotFile(state);
+  const file = await snapshotFile({ state, screen: "" });
   assert.ok(file.size < 1024);
   await assert.rejects(openSnapshot(packed({ memoryBytes }, [6144])), /invalid/iu);
   await assert.rejects(openSnapshot(packed({ memoryBytes: 320 * 1024 * 1024 })), /incompatible/iu);

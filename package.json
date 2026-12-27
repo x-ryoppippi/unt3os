@@ -28,6 +28,7 @@
     "@solidjs/web": "2.0.6",
     "@tanstack/solid-router": "2.0.0-rc.12",
     "@xterm/addon-fit": "0.11.0",
+    "@xterm/addon-serialize": "0.14.0",
     "@xterm/xterm": "6.0.0",
     "solid-js": "2.0.6",
     "unkernel": "0.3.0-261211-8c60aa6"

@@ -6,8 +6,9 @@ export const memoryMiB = 512;
 export const memoryFallbackMiB = [384, 256, 192, 128, 96, 64];
 const memorySizes = new Set([memoryMiB, ...memoryFallbackMiB].map(size => size * MiB));
 const pageBytes = 65536;
-const maxHeader = 16 * 1024;
-const maxFile = (memoryMiB + 1) * MiB;
+export const maxScreen = 128 * 1024;
+const maxHeader = 16 * 1024 + 6 * maxScreen;
+const maxFile = (memoryMiB + 2) * MiB;
 const magic = new TextEncoder().encode("KWSNAP1\n");
 const decoder = new TextDecoder("utf-8", { fatal: true });
 
@@ -42,6 +43,7 @@ function parseHeader(bytes: Uint8Array) {
   const disk = single(header.disks);
   const tty = single(header.ttys);
   const devices = header.devices;
+  const screen = tty?.screen ?? "";
   const { chunks, memoryBytes, freeBytes, monotonicMs, fingerprint } = header;
   if (
     header.version !== 1 || header.memory64 !== false || header.cpus !== 1 ||
@@ -54,6 +56,7 @@ function parseHeader(bytes: Uint8Array) {
     disk.gen !== 0 || typeof disk.identity !== "string" ||
     !record(devices) || Object.keys(devices).length !== 1 || !record(devices.vsock) ||
     Object.keys(devices.vsock).length !== 2 || devices.vsock.guestCid !== 3 || devices.vsock.rxMax !== 32448 ||
+    typeof screen !== "string" || screen.length > maxScreen ||
     !tty || typeof tty.id !== "string" || !/^[a-f0-9]{32}$/.test(tty.id) ||
     !integer(tty.pid, 1, 0x7fffffff) || !integer(tty.pts, 0, 65535) ||
     !integer(tty.cols, 1, 65535) || !integer(tty.rows, 1, 65535)
@@ -66,22 +69,26 @@ function parseHeader(bytes: Uint8Array) {
     devices: { vsock: { guestCid: devices.vsock.guestCid, rxMax: devices.vsock.rxMax } },
     ttys: [{ id: tty.id, pid: tty.pid, pts: tty.pts, cols: tty.cols, rows: tty.rows }],
   };
-  return { metadata, memoryBytes, chunks };
+  return { metadata, memoryBytes, chunks, screen };
 }
 
-export async function snapshotFile(state: KernelSnapshot, signal?: AbortSignal) {
+export type Snapshot = { state: KernelSnapshot; screen: string };
+
+export async function snapshotFile({ state, screen }: Snapshot, signal?: AbortSignal) {
   const { encodeSnapshot } = await import("unkernel/web");
   signal?.throwIfAborted();
   const disks = state.disks.map(disk => ({ ...disk, name: "ubuntu" }));
-  const bytes = encodeSnapshot({ ...state, disks });
+  const ttys = state.ttys?.map(tty => ({ ...tty, screen }));
+  const bytes = encodeSnapshot({ ...state, disks, ttys });
   const offset = 12 + headerLength(bytes);
-  const { chunks } = parseHeader(bytes.subarray(12, offset));
+  const { chunks, screen: saved } = parseHeader(bytes.subarray(12, offset));
+  if (saved !== screen) invalid();
   if (!(bytes.buffer instanceof ArrayBuffer) || bytes.length !== offset + chunks * (4 + pageBytes)) invalid();
   const compressed = new Blob([bytes.buffer]).stream().pipeThrough(new CompressionStream("gzip"), { signal });
   return new Response(compressed).blob();
 }
 
-export async function openSnapshot(file: Blob, signal?: AbortSignal): Promise<KernelSnapshot> {
+export async function openSnapshot(file: Blob, signal?: AbortSignal): Promise<Snapshot> {
   signal?.throwIfAborted();
   if (file.size > maxFile) throw new Error("Snapshot is too large");
   const reader = file.stream().pipeThrough(new DecompressionStream("gzip"), { signal }).getReader();
@@ -106,7 +113,7 @@ export async function openSnapshot(file: Blob, signal?: AbortSignal): Promise<Ke
   // file. Check one sparse page at a time and write it straight into guest RAM.
   try {
     const size = headerLength(await fill(new Uint8Array(12)));
-    const { metadata, memoryBytes, chunks } = parseHeader(await fill(new Uint8Array(size)));
+    const { metadata, memoryBytes, chunks, screen } = parseHeader(await fill(new Uint8Array(size)));
     const memory = new Uint8Array(memoryBytes);
     const index = new Uint8Array(4);
     const view = new DataView(index.buffer);
@@ -120,7 +127,7 @@ export async function openSnapshot(file: Blob, signal?: AbortSignal): Promise<Ke
     }
     if (remaining.length || !(await reader.read()).done) invalid();
     signal?.throwIfAborted();
-    return { ...metadata, memory };
+    return { state: { ...metadata, memory }, screen };
   } finally {
     await reader.cancel().catch(() => {});
   }

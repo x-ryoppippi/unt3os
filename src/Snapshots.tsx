@@ -15,6 +15,7 @@ export function Snapshots(props: {
   actions: SnapshotActions;
   name: string;
   guest?: Guest;
+  saveScreen: () => string;
   busy: boolean;
   changed: boolean;
 }) {
@@ -56,12 +57,16 @@ export function Snapshots(props: {
     setError("");
     try {
       setActivity(typeof action === "string" ? "Capturing workspace…" : "Checking snapshot…");
-      const state = typeof action === "string" ? await props.guest?.snapshot(signal) : await openSnapshot(action, signal);
-      if (!state) throw new Error("Terminal is unavailable");
+      const snapshot = typeof action === "string"
+        ? { state: await props.guest?.snapshot(signal), screen: props.saveScreen() }
+        : await openSnapshot(action, signal);
+      const { state, screen } = snapshot;
+      const tty = state?.ttys?.[0];
+      if (!state || !tty) throw new Error("Terminal is unavailable");
       signal.throwIfAborted();
       if (action === "download") {
         setActivity("Compressing snapshot…");
-        const blob = await snapshotFile(state, signal);
+        const blob = await snapshotFile({ state, screen }, signal);
         signal.throwIfAborted();
         const name = props.name.replace(/[^\p{L}\p{N}_-]+/gu, "-");
         downloadFile(blob, "unt3os-" + name + ".unt3os");
@@ -76,7 +81,7 @@ export function Snapshots(props: {
       const { resume } = props.actions;
       job = undefined;
       dialog.close();
-      resume({ guest, lifetime });
+      resume({ guest, lifetime, screen, rows: tty.rows, cols: tty.cols });
     } catch {
       if (signal.aborted) return;
       lifetime.abort();

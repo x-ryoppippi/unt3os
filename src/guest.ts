@@ -23,7 +23,7 @@ export interface Guest extends GuestCommands {
   shell(cols: number, rows: number): Promise<Pty>;
 }
 
-export type RestoredWorkspace = { guest: Guest; lifetime: AbortController };
+export type RestoredWorkspace = { guest: Guest; lifetime: AbortController; screen: string; cols: number; rows: number };
 
 const seed = {
   "/usr/local/bin/unt3os": tools,
@@ -86,7 +86,8 @@ export async function createGuest(
     } else {
       const session = contents.ttys?.[0];
       if (!session) throw new Error("Missing terminal session");
-      attached = await vm.attach(session, { signal });
+      // Replaying old terminal queries would send their replies to the next waiting process.
+      attached = await vm.attach(session, { signal, replay: false });
       void attached.ended.catch(() => {});
       signal.throwIfAborted();
       system = imageName + " · aarch64";

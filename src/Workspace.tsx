@@ -9,7 +9,7 @@ import {
 import { Preview, type Output } from "./Preview";
 import { AgentTools } from "./AgentTools";
 import { Snapshots, type SnapshotActions } from "./Snapshots";
-import { Terminal } from "./Terminal";
+import { Terminal, restoreScreen, saveScreen } from "./Terminal";
 import { type Guest, type RestoredWorkspace, imageName, createGuest } from "./guest";
 import { listFiles, readText, saveText, type WorkspaceFile } from "./files";
 import { forEditor, fromEditor, lineEnding, type LineEnding } from "./lineEndings";
@@ -128,7 +128,10 @@ export function Workspace(props: {
     try {
       guest = restored?.guest ?? await createGuest(lifetime.signal, setProgress);
       lifetime.signal.throwIfAborted();
-      if (!restored) {
+      if (restored) {
+        await restoreScreen(terminal, restored);
+        lifetime.signal.throwIfAborted();
+      } else {
         if (matchMedia("(min-width: 1031px)").matches) await showReport();
         lifetime.signal.throwIfAborted();
         terminal.write(banner(guest.system, terminal.cols));
@@ -353,7 +356,7 @@ export function Workspace(props: {
           busy={reporting() || busy() || (changed() && doc()?.name === "report.sh")} />
       }</Show>
       <Show when={props.snapshots}>{actions =>
-        <Snapshots actions={actions()} name={props.name} guest={status() === "Running" ? guest : undefined}
+        <Snapshots actions={actions()} name={props.name} saveScreen={() => saveScreen(terminal)} guest={status() === "Running" ? guest : undefined}
           changed={changed()} busy={busy() || working() || reporting()} />
       }</Show>
       <footer>

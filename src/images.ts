@@ -1,10 +1,10 @@
 import type { HttpDiskSpec } from "unkernel/web";
 import ubuntu from "../.cache/ubuntu/manifest.json";
+import agent from "../.cache/agent/manifest.json";
 
 declare const __IMAGE_ORIGIN__: string;
-const imageRoot = __IMAGE_ORIGIN__
-  ? __IMAGE_ORIGIN__ + "/" + ubuntu.sha256 + "/runtime/"
-  : import.meta.env.DEV ? "/.cache/images/" : "/runtime/";
+const disks = { ubuntu, agent };
+export type DiskProfile = keyof typeof disks;
 
 type Block = { size: number; sha256: string };
 
@@ -29,9 +29,12 @@ async function readBlock(cache: Cache | undefined, slot: string, block: Block) {
   }
 }
 
-async function fetchBlock(cache: Cache | undefined, index: number, block: Block, signal: AbortSignal) {
+async function fetchBlock(cache: Cache | undefined, profile: string, digest: string, index: number, block: Block, signal: AbortSignal) {
+  const imageRoot = __IMAGE_ORIGIN__
+    ? __IMAGE_ORIGIN__ + "/" + digest + "/runtime/"
+    : import.meta.env.DEV ? "/.cache/images/" : "/runtime/";
   // Reuse a fixed set of slots across releases so old images do not accumulate.
-  const slot = "/runtime/ubuntu/" + index;
+  const slot = "/runtime/" + profile + "/" + index;
   const cached = await readBlock(cache, slot, block);
   signal.throwIfAborted();
   if (cached) return cached;
@@ -50,19 +53,30 @@ async function fetchBlock(cache: Cache | undefined, index: number, block: Block,
   return bytes;
 }
 
-export async function loadDisk(signal: AbortSignal, progress: (percent: number) => void): Promise<HttpDiskSpec> {
+async function loadAsset(profile: string, manifest: typeof ubuntu, signal: AbortSignal, progress: (percent: number) => void) {
   let loaded = 0;
   const cache = await imageCache();
-  const parts = await Promise.all(ubuntu.chunks.map(async (block, index) => {
-    const part = await fetchBlock(cache, index, block, signal);
+  const parts = await Promise.all(manifest.chunks.map(async (block, index) => {
+    const part = await fetchBlock(cache, profile, manifest.sha256, index, block, signal);
     loaded += part.size;
-    progress(Math.floor(loaded * 100 / ubuntu.size));
+    progress(Math.floor(loaded * 100 / manifest.size));
     return part;
   }));
 
   signal.throwIfAborted();
+  return new Blob(parts);
+}
+
+export async function loadDisk(
+  signal: AbortSignal,
+  progress: (percent: number) => void,
+  profile: DiskProfile = "ubuntu",
+): Promise<HttpDiskSpec> {
   // A Blob gives the SDK byte ranges without a Cloudflare Worker or a network-facing guest.
-  const url = URL.createObjectURL(new Blob(parts));
+  const manifest = disks[profile];
+  const bytes = await loadAsset(profile, manifest, signal, progress);
+  signal.throwIfAborted();
+  const url = URL.createObjectURL(bytes);
   signal.addEventListener("abort", () => URL.revokeObjectURL(url), { once: true });
-  return { kind: "http", url, readOnly: true, sha256: ubuntu.sha256 };
+  return { kind: "http", url, readOnly: true, sha256: manifest.sha256 };
 }

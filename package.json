@@ -8,8 +8,8 @@
   },
   "scripts": {
     "repro": "node scripts/repro.mjs",
-    "image": "bash scripts/ubuntu/build.sh && node scripts/pack.mjs",
-    "assets": "(test -f .cache/ubuntu/ubuntu.erofs || bash scripts/ubuntu/build.sh) && node scripts/pack.mjs",
+    "image": "bash scripts/ubuntu/build.sh && bash scripts/ubuntu/build.sh agent && node scripts/pack.mjs",
+    "assets": "(test -f .cache/ubuntu/ubuntu.erofs || bash scripts/ubuntu/build.sh) && (test -f .cache/agent/agent.erofs || bash scripts/ubuntu/build.sh agent) && node scripts/pack.mjs",
     "dev": "pnpm assets && vite",
     "check": "tsc --noEmit",
     "build": "pnpm assets && pnpm check && vite build && node scripts/delivery.mjs && node scripts/notices.mjs",

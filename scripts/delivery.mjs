@@ -1,11 +1,10 @@
 import pins from "./images.json" with { type: "json" };
 import { createHash } from "node:crypto";
-import { lstat, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { lstat, mkdir, realpath, readdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const IMAGE_ORIGIN_ENV = "UNT3OS_IMAGE_ORIGIN";
-const MANIFEST_PATH = [".cache", "ubuntu", "manifest.json"];
 const IMAGE_DIRECTORY = [".cache", "images"];
 
 function sha256(bytes) {
@@ -26,7 +25,7 @@ function validDigest(value) {
   return typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
 }
 
-function validateManifest(manifest) {
+function validateManifest(manifest, label) {
   if (
     !manifest ||
     typeof manifest !== "object" ||
@@ -38,7 +37,7 @@ function validateManifest(manifest) {
     !Array.isArray(manifest.chunks) ||
     manifest.chunks.length === 0
   ) {
-    throw new Error("Invalid Ubuntu image manifest");
+    throw new Error("Invalid " + label + " image manifest");
   }
 
   let totalSize = 0;
@@ -51,12 +50,12 @@ function validateManifest(manifest) {
       chunk.size > manifest.chunkSize ||
       (index < manifest.chunks.length - 1 && chunk.size !== manifest.chunkSize)
     ) {
-      throw new Error("Invalid Ubuntu image chunk at index " + index);
+      throw new Error("Invalid " + label + " image chunk at index " + index);
     }
     totalSize += chunk.size;
   }
 
-  if (totalSize !== manifest.size) throw new Error("Ubuntu image manifest size does not match its chunks");
+  if (totalSize !== manifest.size) throw new Error(label + " image manifest size does not match its chunks");
   return manifest;
 }
 
@@ -96,54 +95,60 @@ async function readRegularFile(path, label) {
   return readFile(path);
 }
 
-async function loadAssets(root, ubuntuSha256) {
-  const manifestDirectory = await directoryAt(root, MANIFEST_PATH.slice(0, -1));
-  const manifestBytes = await readRegularFile(
-    join(manifestDirectory, MANIFEST_PATH.at(-1)),
-    "Ubuntu image manifest",
-  );
+async function loadAssets(root, name, expected, pool) {
+  const label = name === "ubuntu" ? "Ubuntu" : "Agent";
+  const manifestDirectory = await directoryAt(root, [".cache", name]);
+  const manifestBytes = await readRegularFile(join(manifestDirectory, "manifest.json"), label + " image manifest");
 
   let manifest;
   try {
-    manifest = validateManifest(JSON.parse(manifestBytes.toString("utf8")));
+    manifest = validateManifest(JSON.parse(manifestBytes.toString("utf8")), label);
   } catch (error) {
-    throw new Error("Could not read Ubuntu image manifest: " + error.message, { cause: error });
+    throw new Error("Could not read " + label + " image manifest: " + error.message, { cause: error });
   }
 
-  if (manifest.sha256 !== ubuntuSha256) throw new Error("Ubuntu image manifest does not match the pinned image");
+  if (manifest.sha256 !== expected) throw new Error(label + " image manifest does not match the pinned image");
 
   const imageDirectory = await directoryAt(root, IMAGE_DIRECTORY);
   const assets = new Map();
   const imageHash = createHash("sha256");
 
   for (const chunk of manifest.chunks) {
-    const name = chunk.sha256 + ".bin";
-    let bytes = assets.get(name)?.bytes;
+    const filename = chunk.sha256 + ".bin";
+    let bytes = pool.get(filename)?.bytes;
     if (!bytes) {
-      bytes = await readRegularFile(join(imageDirectory, name), "Ubuntu image chunk");
+      bytes = await readRegularFile(join(imageDirectory, filename), label + " image chunk");
       if (bytes.byteLength !== chunk.size || sha256(bytes) !== chunk.sha256) {
-        throw new Error("Ubuntu image chunk failed size or SHA-256 verification: " + name);
+        throw new Error(label + " image chunk failed size or SHA-256 verification: " + filename);
       }
-      assets.set(name, { bytes, sha256: chunk.sha256, size: chunk.size });
+      pool.set(filename, { bytes, sha256: chunk.sha256, size: chunk.size });
     } else if (bytes.byteLength !== chunk.size) {
-      throw new Error("Ubuntu image manifest repeats a chunk with a different size: " + name);
+      throw new Error(label + " image manifest repeats a chunk with a different size: " + filename);
     }
+    assets.set(filename, pool.get(filename));
     imageHash.update(bytes);
   }
 
   if (imageHash.digest("hex") !== manifest.sha256) {
-    throw new Error("Ubuntu image manifest digest does not match its chunks");
+    throw new Error(label + " image manifest digest does not match its chunks");
   }
 
-  return { manifest, assets };
+  return { name, manifest, assets };
 }
 
 function rewriteConnectSrc(headers, origin) {
   if (!origin) return headers;
 
-  const directive = "connect-src 'self' blob:;";
-  if (headers.split(directive).length !== 2) throw new Error("Expected exactly one local connect-src policy");
-  return headers.replace(directive, "connect-src 'self' blob: " + origin + ";");
+  const directives = headers.match(/\bconnect-src\b[^;\n]*;?/gi);
+  const allowed = [
+    "connect-src 'self' blob:;",
+    "connect-src 'self' blob: http://127.0.0.1:11434/v1/chat/completions;",
+  ];
+  if (directives?.length !== 1 || !allowed.includes(directives[0])) {
+    throw new Error("Expected exactly one local connect-src policy");
+  }
+  const [directive] = directives;
+  return headers.replace(directive, directive.slice(0, -1) + " " + origin + ";");
 }
 
 async function verifyExistingAsset(path, asset) {
@@ -203,35 +208,45 @@ export async function deliverAssets({
   root = process.cwd(),
   origin = imageOrigin(),
   ubuntuSha256 = pins.ubuntu.sha256,
+  agentSha256,
 } = {}) {
   const normalizedOrigin = imageOrigin(origin);
   const projectRoot = resolve(root);
-  const { manifest, assets } = await loadAssets(projectRoot, ubuntuSha256);
-  const remote = normalizedOrigin !== "";
-  const destinationSegments = remote
-    ? [".cache", "r2", "ubuntu", manifest.sha256, "runtime"]
-    : ["dist", "runtime"];
+  const assets = new Map();
+  const ubuntu = await loadAssets(projectRoot, "ubuntu", ubuntuSha256, assets);
+  const images = [ubuntu];
+  if (agentSha256 !== undefined) images.push(await loadAssets(projectRoot, "agent", agentSha256, assets));
 
+  const remote = normalizedOrigin !== "";
   const headers = await deliveryHeaders(projectRoot, normalizedOrigin, assets);
-  const runtimeDirectory = await copyAssets(projectRoot, destinationSegments, assets);
+  const directories = [];
+  if (remote) {
+    for (const image of images) {
+      const segments = [".cache", "r2", image.name, image.manifest.sha256, "runtime"];
+      directories.push(await copyAssets(projectRoot, segments, image.assets));
+    }
+  } else {
+    directories.push(await copyAssets(projectRoot, ["dist", "runtime"], assets));
+  }
   if (headers) await writeFile(headers.path, headers.output);
 
   return {
     mode: remote ? "remote" : "local",
     origin: normalizedOrigin,
-    imageSha256: manifest.sha256,
-    runtimeDirectory,
+    imageSha256: ubuntu.manifest.sha256,
+    runtimeDirectory: directories[0],
     files: [...assets.keys()],
+    ...(remote && directories.length > 1 ? { agentRuntimeDirectory: directories[1] } : {}),
   };
 }
 
-const invokedPath = process.argv[1] ? resolve(process.argv[1]) : "";
-if (invokedPath === fileURLToPath(import.meta.url)) {
-  const result = await deliverAssets();
-  process.stdout.write("Prepared " + result.files.length + " verified runtime assets for " + result.mode + " delivery\n");
+if (process.argv[1] && await realpath(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  if (!validDigest(pins.ubuntu?.sha256) || !validDigest(pins.agent?.sha256)) throw new Error("Invalid image pins");
+  const result = await deliverAssets({ agentSha256: pins.agent.sha256 });
+  process.stdout.write("Prepared " + result.files.length + " unique verified runtime assets for " + result.mode + " delivery\n");
   if (result.mode === "remote") {
-    process.stdout.write(
-      "Copy " + result.runtimeDirectory + " to the R2 bucket prefix " + result.imageSha256 + "/runtime/\n",
-    );
+    for (const [directory, pin] of [[result.runtimeDirectory, pins.ubuntu], [result.agentRuntimeDirectory, pins.agent]]) {
+      process.stdout.write("Copy " + directory + " to the R2 bucket prefix " + pin.sha256 + "/runtime/\n");
+    }
   }
 }

@@ -1,5 +1,7 @@
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, readFile, readdir, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import assert from "node:assert/strict";
@@ -183,4 +185,104 @@ test("rejects a valid Ubuntu image from a different release before staging", asy
   const { root } = await fixture(t);
   await assert.rejects(deliverAssets({ root, origin: "" }), /does not match the pinned image/);
   await assert.rejects(readdir(join(root, "dist/runtime")), { code: "ENOENT" });
+});
+
+async function bothImages(t) {
+  const { root, manifest: ubuntu, images } = await fixture(t);
+  const bytes = Buffer.from("agent");
+  const chunk = { sha256: hash(bytes), size: bytes.length };
+  const shared = ubuntu.chunks[0];
+  const block = await readFile(join(root, ".cache/images", shared.sha256 + ".bin"));
+  const agent = {
+    sha256: hash(Buffer.concat([block, bytes])),
+    size: shared.size + chunk.size,
+    chunkSize: shared.size,
+    chunks: [shared, chunk],
+  };
+  await mkdir(join(root, ".cache/agent"));
+  await writeFile(join(root, ".cache/agent/manifest.json"), JSON.stringify(agent));
+  await writeFile(join(root, ".cache/images", chunk.sha256 + ".bin"), bytes);
+  return { root, ubuntu, agent, images: { ...images, agentSha256: agent.sha256 } };
+}
+
+const filenames = manifest => manifest.chunks.map(chunk => chunk.sha256 + ".bin");
+
+test("bundles the exact union once and emits one cache rule per unique chunk", async t => {
+  const { root, ubuntu, agent, images } = await bothImages(t);
+  const expected = new Set([...filenames(ubuntu), ...filenames(agent)]);
+  for (let pass = 0; pass < 2; pass++) {
+    const result = await deliverAssets({ root, origin: "", ...images });
+    assert.deepEqual(new Set(result.files), expected);
+    assert.deepEqual(new Set(await readdir(join(root, "dist/runtime"))), expected);
+    const headers = await readFile(join(root, "dist/_headers"), "utf8");
+    assert.deepEqual(headers.match(/^\/runtime\/.+$/gm), [...expected].sort().map(name => "/runtime/" + name));
+  }
+});
+
+test("the CLI requires both pins and stages separate R2 prefixes while preserving local inference", async t => {
+  const { root, ubuntu, agent } = await bothImages(t);
+  const script = join(root, "delivery.mjs");
+  await copyFile(new URL("../scripts/delivery.mjs", import.meta.url), script);
+  const origin = "https://images.example.test";
+  const endpoint = "http://127.0.0.1:11434/v1/chat/completions";
+  const template = await readFile(join(root, "public/_headers"), "utf8");
+  for (const directory of ["public", "dist"]) {
+    await writeFile(join(root, directory, "_headers"), template.replace("blob:;", "blob: " + endpoint + ";"));
+  }
+  const run = () => promisify(execFile)(process.execPath, [script], {
+    cwd: root,
+    env: { ...process.env, UNT3OS_IMAGE_ORIGIN: origin },
+  });
+  await writeFile(join(root, "images.json"), JSON.stringify({ ubuntu }));
+  await assert.rejects(run(), /Invalid image pins/);
+  await writeFile(join(root, "images.json"), JSON.stringify({ ubuntu, agent }));
+  await run();
+  await run();
+  for (const [name, manifest] of Object.entries({ ubuntu, agent })) {
+    const directory = join(root, ".cache/r2", name, manifest.sha256, "runtime");
+    assert.deepEqual((await readdir(directory)).sort(), filenames(manifest).sort());
+    for (const file of filenames(manifest)) assert.equal(hash(await readFile(join(directory, file))) + ".bin", file);
+  }
+  const headers = await readFile(join(root, "dist/_headers"), "utf8");
+  assert.equal(headers.match(/connect-src[^;]+/)[0], "connect-src 'self' blob: " + endpoint + " " + origin);
+  assert.doesNotMatch(headers, /^\/runtime\//m);
+  await assert.rejects(readdir(join(root, "dist/runtime")), { code: "ENOENT" });
+});
+
+test("verifies the agent pin, chunk bytes and assembled digest before staging either image", async t => {
+  const { root, ubuntu, agent, images } = await bothImages(t);
+  const options = { root, origin: "https://images.example.test", ...images };
+  await assert.rejects(deliverAssets({ ...options, agentSha256: ubuntu.sha256 }), /does not match the pinned image/);
+  const path = join(root, ".cache/agent/manifest.json");
+  await writeFile(path, JSON.stringify({ ...agent, sha256: ubuntu.sha256 }));
+  await assert.rejects(deliverAssets({ ...options, agentSha256: ubuntu.sha256 }), /digest does not match its chunks/);
+  await writeFile(path, JSON.stringify(agent));
+  await writeFile(join(root, ".cache/images", filenames(agent)[1]), "wrong");
+  await assert.rejects(deliverAssets(options), /failed size or SHA-256 verification/);
+  await assert.rejects(readdir(join(root, ".cache/r2")), { code: "ENOENT" });
+});
+
+test("refuses symlinks in agent sources and remote staging paths", async t => {
+  const { root, agent, images } = await bothImages(t);
+  const options = { root, origin: "https://images.example.test", ...images };
+  const r2 = join(root, ".cache/r2");
+  await mkdir(r2);
+  await symlink(join(root, "public"), join(r2, "agent"));
+  await assert.rejects(deliverAssets(options), /regular directory/);
+  assert.deepEqual(await readdir(join(root, "public")), ["_headers"]);
+
+  const path = join(root, ".cache/images", filenames(agent)[1]);
+  await rename(path, path + ".original");
+  await symlink(path + ".original", path);
+  await assert.rejects(deliverAssets(options), /regular Agent image chunk/);
+});
+
+test("rejects ambiguous or unrecognised local connect-src policies", async t => {
+  const { root, images } = await fixture(t);
+  const path = join(root, "public/_headers");
+  const template = await readFile(path, "utf8");
+  for (const policy of ["blob:; connect-src *;", "blob: https://unexpected.example;"]) {
+    await writeFile(path, template.replace("blob:;", policy));
+    await assert.rejects(deliverAssets({ root, origin: "https://images.example.test", ...images }), /exactly one local connect-src/);
+  }
 });

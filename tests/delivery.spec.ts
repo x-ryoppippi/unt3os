@@ -1,8 +1,9 @@
 import { createHash } from "node:crypto";
 import { expect, test } from "@playwright/test";
-import manifest from "../.cache/ubuntu/manifest.json" with { type: "json" };
+import agent from "../.cache/agent/manifest.json" with { type: "json" };
+import ubuntu from "../.cache/ubuntu/manifest.json" with { type: "json" };
 
-const chunk = manifest.chunks[0]!;
+const localSources = ["connect-src 'self' blob:", "connect-src 'self' blob: http://127.0.0.1:11434/v1/chat/completions"];
 
 test("serves the UI with Unkernel's required browser capabilities", async ({ request }) => {
   const response = await request.get("/");
@@ -17,7 +18,7 @@ test("serves the UI with Unkernel's required browser capabilities", async ({ req
   const csp = headers["content-security-policy"];
   expect(csp, "the deployed page should have a restrictive CSP").toBeTruthy();
   expect(csp).toContain("default-src 'self'");
-  expect(csp).toMatch(/(?:^|;)\s*connect-src\s+'self'\s+blob:(?:\s*;|$)/);
+  expect(localSources).toContain(csp?.split(";").map(value => value.trim()).find(value => value.startsWith("connect-src ")));
   expect(csp).toMatch(/(?:^|;)\s*worker-src\s+'self'\s+blob:(?:\s*;|$)/);
   expect(csp).toContain("frame-ancestors 'none'");
 });
@@ -35,14 +36,17 @@ test("serves the app shell for a directly opened and reloaded route", async ({ r
   expect(await guide.text()).toBe(await root.text());
 });
 
-test("serves an Ubuntu guest chunk as a static object", async ({ request }) => {
-  const full = await request.get("/runtime/" + chunk.sha256 + ".bin");
-  expect(full.status()).toBe(200);
-  expect(full.headers()["cache-control"]).toContain("immutable");
-  const bytes = await full.body();
-  expect(bytes.byteLength).toBe(chunk.size);
-  expect(createHash("sha256").update(bytes).digest("hex")).toBe(chunk.sha256);
-});
+for (const [name, manifest] of Object.entries({ ubuntu, agent })) {
+  test(`serves a static chunk from the ${name} image`, async ({ request }) => {
+    const chunk = manifest.chunks[0]!;
+    const full = await request.get("/runtime/" + chunk.sha256 + ".bin");
+    expect(full.status()).toBe(200);
+    expect(full.headers()["cache-control"]).toContain("immutable");
+    const bytes = await full.body();
+    expect(bytes.byteLength).toBe(chunk.size);
+    expect(createHash("sha256").update(bytes).digest("hex")).toBe(chunk.sha256);
+  });
+}
 
 test("loads Unkernel's WebAssembly from the app origin", async ({ page }) => {
   const kernel = page.waitForResponse(

@@ -1,27 +1,27 @@
 import pins from "./images.json" with { type: "json" };
 import { createHash, randomUUID } from "node:crypto";
 import { createReadStream } from "node:fs";
-import { lstat, mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { lstat, mkdir, realpath, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const CHUNK_SIZE = 4 * 1024 * 1024;
 
-const DEFAULT_INPUT = ".cache/ubuntu/ubuntu.erofs";
 const DEFAULT_OUTPUT_DIR = ".cache/images";
 
 function sha256(bytes) {
   return createHash("sha256").update(bytes).digest("hex");
 }
 
-async function writeChunk(outputDir, bytes) {
+async function writeChunk(outputDir, bytes, label) {
   const digest = sha256(bytes);
   const path = join(outputDir, `${digest}.bin`);
 
   try {
+    if (!(await lstat(path)).isFile()) throw new Error("Expected a regular " + label + " image chunk: " + path);
     const existing = await readFile(path);
     if (existing.byteLength !== bytes.byteLength || sha256(existing) !== digest) {
-      throw new Error(`Invalid cached Ubuntu image chunk at ${path}. Remove that generated file and run the packer again.`);
+      throw new Error(`Invalid cached ${label} image chunk at ${path}. Remove that generated file and run the packer again.`);
     }
     return { sha256: digest, size: bytes.byteLength };
   } catch (error) {
@@ -39,19 +39,24 @@ async function writeChunk(outputDir, bytes) {
   return { sha256: digest, size: bytes.byteLength };
 }
 
-async function writeManifest(path, manifest) {
+async function checkDirectory(path) {
+  if (!(await lstat(path)).isDirectory()) throw new Error("Expected a regular directory: " + path);
+}
+
+async function writeManifest(path, manifest, label) {
   await mkdir(dirname(path), { recursive: true });
+  await checkDirectory(dirname(path));
   const contents = Buffer.from(`${JSON.stringify(manifest, null, 2)}\n`);
   try {
     const current = await lstat(path);
-    if (!current.isFile()) throw new Error("Expected a regular Ubuntu manifest file: " + path);
+    if (!current.isFile()) throw new Error("Expected a regular " + label + " manifest file: " + path);
     // Vite watches this import. Replacing it would restart running workspaces even for an identical image.
     if (current.size === contents.length && contents.equals(await readFile(path))) return;
   } catch (error) {
     if (error?.code !== "ENOENT") throw error;
   }
 
-  const temporary = join(dirname(path), `.ubuntu.${randomUUID()}.tmp`);
+  const temporary = join(dirname(path), `.manifest.${randomUUID()}.tmp`);
   try {
     await writeFile(temporary, contents, { flag: "wx", mode: 0o644 });
     await rename(temporary, path);
@@ -60,14 +65,15 @@ async function writeManifest(path, manifest) {
   }
 }
 
-export async function packImage(inputPath, { expected, outputDir = DEFAULT_OUTPUT_DIR, manifestPath = join(outputDir, "ubuntu.json") } = {}) {
+export async function packImage(inputPath, { label = "Ubuntu", expected, outputDir = DEFAULT_OUTPUT_DIR, manifestPath = join(outputDir, "ubuntu.json") } = {}) {
   const input = resolve(inputPath);
   const output = resolve(outputDir);
   const manifestFile = resolve(manifestPath);
-  const source = await stat(input);
-  if (!source.isFile() || source.size === 0) throw new Error(`Ubuntu image must be a non-empty regular file: ${input}`);
+  const source = await lstat(input);
+  if (!source.isFile() || source.size === 0) throw new Error(`${label} image must be a non-empty regular file: ${input}`);
 
   await mkdir(output, { recursive: true });
+  await checkDirectory(output);
 
   const imageHash = createHash("sha256");
   const chunks = [];
@@ -87,14 +93,14 @@ export async function packImage(inputPath, { expected, outputDir = DEFAULT_OUTPU
       filled += copied;
 
       if (filled === CHUNK_SIZE) {
-        chunks.push(await writeChunk(output, buffer));
+        chunks.push(await writeChunk(output, buffer, label));
         buffer = Buffer.alloc(CHUNK_SIZE);
         filled = 0;
       }
     }
   }
 
-  if (filled > 0) chunks.push(await writeChunk(output, buffer.subarray(0, filled)));
+  if (filled > 0) chunks.push(await writeChunk(output, buffer.subarray(0, filled), label));
 
   const digest = imageHash.digest("hex");
   const manifest = {
@@ -104,17 +110,27 @@ export async function packImage(inputPath, { expected, outputDir = DEFAULT_OUTPU
     chunks,
   };
 
-  if (expected && digest !== expected) {
-    throw new Error("Unexpected Ubuntu digest " + digest + ". Rebuild with pnpm image and verify build inputs.");
+  if (expected !== undefined && digest !== expected) {
+    throw new Error("Unexpected " + label + " digest " + digest + ". Rebuild with pnpm image and verify build inputs.");
   }
-  await writeManifest(manifestFile, manifest);
+  await writeManifest(manifestFile, manifest, label);
   return manifest;
 }
 
-const invokedPath = process.argv[1] ? resolve(process.argv[1]) : "";
-const thisPath = fileURLToPath(import.meta.url);
-if (invokedPath === thisPath) {
-  const manifest = await packImage(DEFAULT_INPUT, { expected: pins.ubuntu.sha256, manifestPath: ".cache/ubuntu/manifest.json" });
-  process.stdout.write(`Packed ${manifest.size} bytes into ${manifest.chunks.length} chunks\n`);
-  process.stdout.write(`${manifest.sha256}\n`);
+if (process.argv[1] && await realpath(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  await checkDirectory(".cache");
+  for (const name of ["ubuntu", "agent"]) {
+    const label = name === "ubuntu" ? "Ubuntu" : "Agent";
+    const expected = pins[name]?.sha256;
+    if (typeof expected !== "string" || !/^[a-f0-9]{64}$/.test(expected)) throw new Error("Invalid " + label + " pin");
+    const directory = join(".cache", name);
+    await checkDirectory(directory);
+    const manifest = await packImage(join(directory, name + ".erofs"), {
+      label,
+      expected,
+      manifestPath: join(directory, "manifest.json"),
+    });
+    process.stdout.write(`Packed ${label}: ${manifest.size} bytes into ${manifest.chunks.length} chunks\n`);
+    process.stdout.write(manifest.sha256 + "\n");
+  }
 }

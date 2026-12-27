@@ -1,5 +1,7 @@
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import { createHash } from "node:crypto";
-import { mkdtemp, mkdir, readFile, rm, stat, symlink, utimes, writeFile } from "node:fs/promises";
+import { copyFile, mkdtemp, mkdir, readFile, readdir, rm, stat, symlink, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -105,4 +107,51 @@ test("refuses to trust an invalid generated chunk with a matching name", async (
 
   await writeFile(join(outputDir, `${manifest.chunks[0].sha256}.bin`), "corrupt cache");
   await assert.rejects(packImage(input, { outputDir }), /Invalid cached Ubuntu image chunk/);
+});
+
+test("the CLI packs both pinned images into one shared pool", async t => {
+  const root = await sandbox(t);
+  const script = join(root, "pack.mjs");
+  await copyFile(new URL("../scripts/pack.mjs", import.meta.url), script);
+  const block = Buffer.alloc(CHUNK_SIZE, 42);
+  const pins = {};
+  const expected = new Set([hash(block) + ".bin"]);
+  for (const name of ["ubuntu", "agent"]) {
+    const directory = join(root, ".cache", name);
+    await mkdir(directory, { recursive: true });
+    const image = Buffer.concat([block, Buffer.from(name)]);
+    await writeFile(join(directory, name + ".erofs"), image);
+    pins[name] = { sha256: hash(image) };
+    expected.add(hash(name) + ".bin");
+  }
+  const run = () => promisify(execFile)(process.execPath, [script], { cwd: root });
+  const config = join(root, "images.json");
+  await writeFile(config, JSON.stringify({ ubuntu: pins.ubuntu }));
+  await assert.rejects(run(), /Invalid Agent pin/);
+  await writeFile(config, JSON.stringify({ ...pins, agent: pins.ubuntu }));
+  await assert.rejects(run(), /Unexpected Agent digest/);
+  await assert.rejects(readFile(join(root, ".cache/agent/manifest.json")), { code: "ENOENT" });
+
+  await writeFile(config, JSON.stringify(pins));
+  await run();
+  assert.deepEqual(new Set(await readdir(join(root, ".cache/images"))), expected);
+  for (const [name, pin] of Object.entries(pins)) {
+    const manifest = JSON.parse(await readFile(join(root, ".cache", name, "manifest.json"), "utf8"));
+    assert.equal(manifest.sha256, pin.sha256);
+    assert.deepEqual(manifest.chunks.map(chunk => chunk.sha256), [hash(block), hash(name)]);
+  }
+});
+
+test("refuses linked image inputs and cached chunks even when the bytes match", async t => {
+  const root = await sandbox(t);
+  const input = join(root, "agent.erofs");
+  const link = join(root, "linked.erofs");
+  await writeFile(input, "agent");
+  await symlink(input, link);
+  await assert.rejects(packImage(link, { outputDir: root }), /non-empty regular file/);
+  const outputDir = join(root, "linked-output");
+  await symlink(root, outputDir);
+  await assert.rejects(packImage(input, { outputDir }), /regular directory/);
+  await symlink(input, join(root, hash("agent") + ".bin"));
+  await assert.rejects(packImage(input, { outputDir: root }), /regular Ubuntu image chunk/);
 });

@@ -288,7 +288,7 @@ export function Workspace(props: { name: string; image: Image; active: boolean; 
           <Show when={!fullscreen()}>
             <button class="icon" aria-label="Toggle explorer" title="Toggle explorer" onClick={() => setSidebar(!sidebar())}><PanelLeft /></button>
           </Show>
-          <button class={["tab", { current: !editing() }]} onClick={() => { setEditing(false); terminal?.focus(); }}><SquareTerminal />Terminal</button>
+          <button class={["tab", { current: !editing() }]} disabled={busy()} onClick={() => { setEditing(false); terminal?.focus(); }}><SquareTerminal />Terminal</button>
           <Show when={doc()}>{current =>
             <div class={["tab", { current: editing() }]}>
               <button class="file-tab" onClick={() => setEditing(true)}>{changed() ? "● " : ""}{current().name}</button>

@@ -118,6 +118,28 @@ test("edits, checks and keeps independent Alpine workspaces", async ({ page }) =
   );
 });
 
+test("a terminal edit after Save survives reopening the file", async ({ page }) => {
+  await page.goto("/");
+  const workspace = page.getByRole("region", { name: "playground" });
+  await waitForRunning(workspace);
+  const terminal = workspace.getByRole("region", { name: "Guest terminal" });
+  const input = terminal.locator(".xterm-helper-textarea");
+  await expect(terminal).toContainText(/\/workspace\s*#/u);
+  await input.focus();
+  await page.keyboard.type("printf 'from shell' > hello.sh && echo DONE_$((20+22))");
+
+  const file = workspace.locator(".file-list").getByRole("button", { name: /hello\.sh/ });
+  const editor = workspace.getByRole("textbox", { name: "File contents" });
+  await file.click();
+  await editor.fill("from editor");
+  await workspace.getByRole("button", { name: "Save", exact: true }).click();
+  await workspace.getByRole("button", { name: "Terminal", exact: true }).click();
+  await input.press("Enter");
+  await expect(terminal).toContainText("DONE_42");
+  await file.click();
+  await expect(editor).toHaveValue("from shell");
+});
+
 test("preserves a CRLF script through editing, comparison, saving and download", async ({ page }) => {
   await page.goto("/");
   const workspace = page.getByRole("region", { name: "playground" });

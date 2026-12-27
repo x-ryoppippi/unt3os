@@ -89,7 +89,7 @@ Reads are enabled until disconnected. A write or run needs approval each time. S
 ### Boundaries
 
 - Guests have no host directory mounts, forwarded credentials, bridged guest networking or persistent disk. The browser fetches static assets. Root can alter the entire guest. A fresh guest is not a security guarantee against hostile code.
-- Work is temporary. Download individual text files before restarting, closing a workspace or leaving the page. The editor supports up to 200 regular files directly in `/workspace`, each up to 128 KiB. It preserves LF and CRLF files, rejects mixed line endings or isolated carriage returns and checks for changes before saving. Concurrent shell writes are not locked.
+- Work is temporary. Download individual text files before restarting, closing a workspace or leaving the page. The editor supports up to 200 regular files directly in `/workspace`, each up to 128 KiB. It preserves LF and CRLF files and rejects mixed line endings or isolated carriage returns. The editor waits for a save to finish before switching to the terminal. Editor and WebMCP saves check for changes when reading the file and again before replacing it. Concurrent shell writes are not locked. If a background job edits the file, reopen it to refresh the editor and preview.
 - Previews use a restricted HTML element list and an opaque sandboxed iframe with a separate content policy. Only static markup and inline styles are intended to work. External resources, navigation elements and scripts are excluded.
 - Browser scheduling, RAM, WebAssembly emulation and ARM64 compatibility all affect usability. There is no promise of faster builds than a native VM.
 

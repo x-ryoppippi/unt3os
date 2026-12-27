@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import test from "node:test";
 import type { ExecOptions, ExecResult } from "unkernel/web";
 import type { GuestCommands } from "../src/guest";
@@ -106,7 +107,7 @@ test("saves new text in one guest write and rejects an existing destination", as
     assert.equal(write.args[3], "/workspace/new.sh");
     assert.match(write.args[1]!, /mktemp/);
     assert.match(write.args[1]!, /chmod/);
-    assert.match(write.args[1]!, /\bln /);
+    assert.match(write.args[1]!, /ln -T "\$tmp" "\$target"/);
     assert.match(write.args[1]!, /mv/);
   });
   await t.test("collision", async () => {
@@ -124,6 +125,18 @@ test("compares the opened content before saving", async (t) => {
       error instanceof WorkspaceFileError && error.code === "conflict");
     assert.equal(guest.calls.length, 1);
   });
+  await t.test("a change after the first read is a conflict at replacement", async () => {
+    const original = "line 1\r\n日本語\r\n";
+    const guest = new GuestStub(async call => call.args[2] === "unt3os-read" ? result(bytes(original)) : result(undefined, 3));
+    await assert.rejects(saveText(guest, "notes.txt", "mine", original), (error: unknown) =>
+      error instanceof WorkspaceFileError && error.code === "conflict");
+    const write = guest.calls.at(-1)!;
+    assert.equal(write.args[4], createHash("sha256").update(original).digest("hex"));
+    assert.equal(write.args[5], String(bytes(original).length));
+    const script = write.args[1]!;
+    assert.ok(script.indexOf("sha256sum") > script.indexOf('cat > "$tmp"'));
+    assert.ok(script.indexOf("sha256sum") < script.indexOf("mv -T "));
+  });
   await t.test("preserves expected content as exact bytes", async () => {
     const guest = new GuestStub(async (call) => {
       if (call.args[1]!.includes("mktemp")) return result();
@@ -135,6 +148,6 @@ test("compares the opened content before saving", async (t) => {
     assert.equal(text(guest.calls.at(-1)!.options?.input), "new\n");
     assert.equal(guest.calls.at(-1)!.args[3], "/workspace/notes.txt");
     assert.match(guest.calls.at(-1)!.args[1]!, /chmod "\$mode"/);
-    assert.match(guest.calls.at(-1)!.args[1]!, /mv "\$tmp" "\$target"/);
+    assert.match(guest.calls.at(-1)!.args[1]!, /mv -T "\$tmp" "\$target"/);
   });
 });

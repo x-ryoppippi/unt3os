@@ -105,20 +105,24 @@ export async function readText(guest: GuestFileAccess, name: string): Promise<st
 
 const saveScript = `set -eu
 target=$1
-state=$2
-if [ "$state" = new ]; then
-  [ ! -e "$target" ] && [ ! -L "$target" ] || exit 3
-  mode=644
-else
-  [ ! -L "$target" ] && [ -f "$target" ] || exit 3
-  mode=$(stat -c %a "$target")
-  mode=$(printf "%o" "$((0$mode & 0777))")
-fi
+expected=$2
 tmp=$(mktemp /workspace/.unt3os-tmp.XXXXXX)
 trap 'rm -f "$tmp"' EXIT HUP INT TERM
 cat > "$tmp"
-chmod "$mode" "$tmp"
-if [ "$state" = new ]; then ln "$tmp" "$target" || exit 3; else mv "$tmp" "$target"; fi`;
+if [ "$expected" = new ]; then
+  [ ! -e "$target" ] && [ ! -L "$target" ] || exit 3
+  chmod 644 "$tmp"
+  ln -T "$tmp" "$target" || exit 3
+else
+  [ ! -L "$target" ] && [ -f "$target" ] || exit 3
+  [ "$(stat -c %s "$target")" = "$3" ] || exit 3
+  mode=$(stat -c %a "$target")
+  mode=$(printf "%o" "$((0$mode & 0777))")
+  chmod "$mode" "$tmp"
+  digest=$(sha256sum < "$target")
+  [ "\${digest%% *}" = "$expected" ] || exit 3
+  mv -T "$tmp" "$target"
+fi`;
 
 export async function saveText(guest: GuestFileAccess, name: string, value: string, expected: string | null, signal?: AbortSignal): Promise<void> {
   assertName(name);
@@ -133,7 +137,13 @@ export async function saveText(guest: GuestFileAccess, name: string, value: stri
   if (expected === null ? current !== null : current === null || asText(current, name) !== expected) {
     throw new WorkspaceFileError(`${name} changed since it was opened. Reload it before saving.`, "conflict");
   }
-  const result = await run(guest, "/bin/sh", ["-c", saveScript, "unt3os-save", `${root}/${name}`, expected === null ? "new" : "existing"], 1024, bytes, signal);
+  const digest = current === null ? "new" : Array.from(
+    new Uint8Array(await crypto.subtle.digest("SHA-256", current.slice())),
+    byte => byte.toString(16).padStart(2, "0"),
+  ).join("");
+  const result = await run(guest, "/bin/sh", [
+    "-c", saveScript, "unt3os-save", `${root}/${name}`, digest, String(current?.length ?? 0),
+  ], 1024, bytes, signal);
   if (result.exitCode === 3) throw new WorkspaceFileError(`${name} changed since it was opened. Reload it before saving.`, "conflict");
   if (result.exitCode !== 0) throw new WorkspaceFileError(`Could not save ${name}.`, "command");
 }

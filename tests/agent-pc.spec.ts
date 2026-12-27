@@ -93,6 +93,27 @@ test("rewinding after an archive failure restores guest files and the live shell
   expect(calls).toEqual(["POST /api/show"]);
 });
 
+async function pauseRewind(page: Page) {
+  await page.evaluate(() => {
+    const match = Cache.prototype.match;
+    const resume = new Promise<void>(resolve => addEventListener("release-restore", () => resolve(), { once: true }));
+    Cache.prototype.match = async function (key, options) {
+      if (typeof key === "string" && key.startsWith("/runtime/agent/")) {
+        document.documentElement.dataset.restoring = "yes";
+        await resume;
+      }
+      return match.call(this, key, options);
+    };
+  });
+  await button(page, "Rewind").click();
+  await button(page, "Restore checkpoint").click();
+  await expect(page.locator("html")).toHaveAttribute("data-restoring", "yes", slow);
+  await expect(page.getByRole("status")).toHaveText("Restoring checkpoint…");
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(button(page, "Run OpenCode")).toBeDisabled();
+  await expect(page.getByText("Wait for the current step to finish.")).toBeVisible();
+}
+
 test("Stop releases a pending cache write and a failed terminal can still rewind", async ({ page }) => {
   await page.addInitScript(() => {
     window.Worker = class extends Worker {
@@ -125,8 +146,9 @@ test("Stop releases a pending cache write and a failed terminal can still rewind
   await button(page, "Open another shell").click();
   await expect(page.locator("footer .state")).toHaveText("Failed");
   await expect(button(page, "Review patch")).toBeDisabled();
-  await button(page, "Rewind").click();
-  await button(page, "Restore checkpoint").click();
+  await expect(button(page, "Restart")).toBeVisible();
+  await pauseRewind(page);
+  await page.evaluate(() => window.dispatchEvent(new Event("release-restore")));
   await expect(page.getByRole("log", { name: "OpenCode activity" })).toContainText("Rewound", slow);
   await expect(page.locator("footer .state")).toHaveText("Running", slow);
   await off(page);
@@ -140,20 +162,7 @@ test("switching workspaces cancels a pending rewind and keeps the old PC usable"
   await button(page, "Allow this run").click();
   await expect(button(page, "Rewind")).toBeEnabled(slow);
   await shell(page, "attempt=2; echo changed-$attempt", "changed-2");
-  await page.evaluate(() => {
-    const match = Cache.prototype.match;
-    const resume = new Promise<void>(resolve => addEventListener("release-restore", () => resolve(), { once: true }));
-    Cache.prototype.match = async function (key, options) {
-      if (typeof key === "string" && key.startsWith("/runtime/agent/")) {
-        document.documentElement.dataset.restoring = "yes";
-        await resume;
-      }
-      return match.call(this, key, options);
-    };
-  });
-  await button(page, "Rewind").click();
-  await button(page, "Restore checkpoint").click();
-  await expect(page.locator("html")).toHaveAttribute("data-restoring", "yes", slow);
+  await pauseRewind(page);
   await button(page, "New Agent PC").click();
   await button(page, "Switch workspace: agent-pc 2").click();
   await button(page, "agent-pc Agent PC").click();

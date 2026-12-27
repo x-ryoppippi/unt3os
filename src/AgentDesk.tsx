@@ -107,15 +107,15 @@ export function AgentDesk(props: AgentDeskProps) {
   const task = () => draft() ?? (props.project === "sample" ? sampleTask : "");
   const idle = () => !props.busy && !props.running;
   const available = () => idle() && (props.status === "Running" || props.status === "Exited");
+  const needsRecovery = () => props.status === "Failed" && idle();
   const reviewing = () => props.patch !== undefined;
   const activity = () => {
-    if (props.status === "Failed") return "";
     if (props.busy) return props.busy;
     if (props.running) return "OpenCode is working…";
     return props.status === "Starting" ? "Starting Ubuntu…" : "";
   };
   const blocked = () => {
-    if (props.status === "Failed") return props.canRewind ? "Rewind or restart this PC to continue." : "Restart this PC to continue.";
+    if (needsRecovery()) return props.canRewind ? "Rewind or restart this PC to continue." : "Restart this PC to continue.";
     if (props.status === "Starting") return "You can fill this in while Ubuntu starts.";
     if (props.running) return "OpenCode is working. Stop it to change the task.";
     if (props.busy) return "Wait for the current step to finish.";
@@ -188,10 +188,10 @@ export function AgentDesk(props: AgentDeskProps) {
         }</For>
       </div>
 
-      <Show when={props.error || props.status === "Failed"}>
+      <Show when={props.error || needsRecovery()}>
         <div class="alert desk-alert" role="alert">
           <CircleX /><bdi>{props.error || "This PC could not start."}</bdi>
-          <Show when={props.status === "Failed"}><button onClick={() => props.restart()}>Restart</button></Show>
+          <Show when={needsRecovery()}><button onClick={() => props.restart()}>Restart</button></Show>
         </div>
       </Show>
 

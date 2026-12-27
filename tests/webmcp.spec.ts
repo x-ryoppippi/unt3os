@@ -61,6 +61,15 @@ async function openAgentTools(page: Page) {
   return dialog;
 }
 
+async function enableTools(page: Page) {
+  const dialog = await openAgentTools(page);
+  expect((await getTools(page)).map(tool => tool.name)).not.toContain("unt3os_workspace");
+  await dialog.getByRole("button", { name: "Enable tools", exact: true }).click();
+  await expect.poll(async () => (await getTools(page)).map(tool => tool.name).sort())
+    .toEqual([...toolNames].sort());
+  await expect(dialog).toBeHidden();
+}
+
 test.skip(!liveWebMcp, "Set TEST_WEBMCP=1 to run against Chrome with the WebMCP testing flags");
 
 test.use({
@@ -82,17 +91,7 @@ test("scopes tools to the enabled workspace and gates write and run requests", a
     timeout: 120_000,
   });
 
-  const agentDialog = await openAgentTools(page);
-  expect((await getTools(page)).map(tool => tool.name)).not.toContain("unt3os_workspace");
-  await agentDialog.getByRole("button", { name: "Enable tools", exact: true }).click();
-
-  await expect.poll(async () => (await getTools(page)).map(tool => tool.name).sort())
-    .toEqual([...toolNames].sort());
-
-  if (await agentDialog.isVisible()) {
-    await page.keyboard.press("Escape");
-    await expect(agentDialog).toBeHidden();
-  }
+  await enableTools(page);
 
   const tools = await getTools(page);
   const byName = new Map(tools.map(tool => [tool.name, tool]));
@@ -213,4 +212,37 @@ test("scopes tools to the enabled workspace and gates write and run requests", a
   } finally {
     await staleReadTool.dispose();
   }
+});
+
+test("opening a snapshot starts a new guest without the current agent tools", async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.goto("/");
+
+  const original = page.getByRole("region", { name: "playground" });
+  await expect(original.locator("footer .state")).toHaveText("Running", { timeout: 120_000 });
+
+  await enableTools(page);
+  const snapshots = page.getByRole("dialog", { name: "Snapshots" });
+  const button = page.getByRole("button", { name: "Snapshots", exact: true });
+  await button.click();
+  await expect(snapshots).toBeVisible();
+  expectToolError(await callTool(page, "unt3os_workspace", {}));
+  const downloaded = page.waitForEvent("download");
+  await snapshots.getByRole("button", { name: "Download snapshot", exact: true }).click();
+  const snapshot = await downloaded;
+  await expect(snapshots).toBeHidden();
+  await button.click();
+  await snapshots.locator('input[type="file"]').setInputFiles(await snapshot.path());
+  await snapshots.getByRole("button", { name: "Open workspace", exact: true }).click();
+  await expect(snapshots).toBeHidden({ timeout: 30_000 });
+  const opened = page.getByRole("region", { name: "workspace-1" });
+  await expect(opened.locator("footer .state")).toHaveText("Running");
+  await expect.poll(async () => (await getTools(page)).length).toBe(0);
+
+  await page.getByRole("button", { name: "Switch workspace: workspace-1" }).click();
+  await page.locator(".menu-row").filter({ hasText: "playground" }).getByRole("button").first().click();
+  await expect(original).toBeVisible();
+  await expect(original.locator("footer .state")).toHaveText("Running");
+  await expect.poll(async () => (await getTools(page)).length).toBe(0);
+  await expect(original.getByRole("button", { name: "Agent tools", exact: true })).toBeVisible();
 });

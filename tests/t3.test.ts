@@ -26,7 +26,7 @@ test("guest commands preserve case, lines and punctuation and expose only printa
     async exec(file, args, options) {
       assert.equal(file, "/usr/bin/prlimit");
       assert.equal(args?.includes(script), false);
-      assert.equal(args?.at(-1), "cd /workspace/project && exec /bin/bash -s");
+      assert.equal(args?.at(-1), "cd /workspace/project && exec /bin/bash /proc/self/fd/3 3<&0 </dev/null");
       assert.equal(options?.input, script);
       assert.equal(options?.maxBuffer, 65536);
       assert.ok(options?.signal);

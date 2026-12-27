@@ -41,8 +41,9 @@ export async function runCommand(guest: Pick<GuestCommands, "exec">, script: str
   const limit = AbortSignal.timeout(60_000);
   const active = AbortSignal.any([signal, limit]);
   try {
+    // A command that reads stdin must not consume the next line of the script.
     const result = await guest.exec("/usr/bin/prlimit", ["--nofile=65536:1048576", "--", "/bin/bash", "-c",
-      "cd /workspace/project && exec /bin/bash -s"], { input: script, signal: active, maxBuffer: 64 * 1024 });
+      "cd /workspace/project && exec /bin/bash /proc/self/fd/3 3<&0 </dev/null"], { input: script, signal: active, maxBuffer: 64 * 1024 });
     active.throwIfAborted();
     return {
       script,

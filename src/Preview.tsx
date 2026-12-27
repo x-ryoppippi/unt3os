@@ -29,9 +29,13 @@ function sanitise(html: string) {
   return template.innerHTML;
 }
 
-export function Preview(props: { output: Output; refresh: () => void; close: () => void; busy: boolean }) {
+export function GuestFrame(props: { html: string }) {
   const content = () => '<!doctype html><meta http-equiv="Content-Security-Policy" content="' + policy +
-    '"><meta name="referrer" content="no-referrer"><title>Guest output</title>' + sanitise(props.output.html);
+    '"><meta name="referrer" content="no-referrer"><title>Guest output</title>' + sanitise(props.html);
+  return <iframe title="Guest output" sandbox="" referrerpolicy="no-referrer" srcdoc={content()} />;
+}
+
+export function Preview(props: { output: Output; refresh: () => void; close: () => void; busy: boolean }) {
   return (
     <section class="preview" aria-label="Guest preview">
       <div class="preview-title">
@@ -44,7 +48,7 @@ export function Preview(props: { output: Output; refresh: () => void; close: () 
         </Show>
         <button class="icon" aria-label="Close preview" title="Close preview" onClick={props.close}><X /></button>
       </div>
-      <iframe title="Guest output" sandbox="" referrerpolicy="no-referrer" srcdoc={content()} />
+      <GuestFrame html={props.output.html} />
     </section>
   );
 }

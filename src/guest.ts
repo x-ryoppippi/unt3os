@@ -33,7 +33,7 @@ const seed = {
   "/workspace/report.sh": report,
 };
 
-export async function createGuest(image: Image, signal: AbortSignal, progress: (percent: number) => void): Promise<Guest> {
+export async function createGuest(image: Image, signal: AbortSignal, progress: (percent: number) => void, contents: "demo" | "empty" = "demo"): Promise<Guest> {
   if (!crossOriginIsolated || !("Suspending" in WebAssembly)) {
     throw new Error("Use a browser with WebAssembly JSPI and cross-origin isolation, such as current Chrome on HTTPS or localhost.");
   }
@@ -57,7 +57,8 @@ export async function createGuest(image: Image, signal: AbortSignal, progress: (
       throw new Error(setup.stderr || "Unexpected Linux image: " + setup.stdout);
     }
 
-    for (const [path, input] of Object.entries(seed)) {
+    const files = contents === "demo" ? seed : { "/usr/local/bin/unt3os": tools };
+    for (const [path, input] of Object.entries(files)) {
       const saved = await vm.exec("/bin/sh", ["-c", 'cat > "$1"', "seed", path], { ...root, input, signal });
       if (saved.exitCode !== 0) throw new Error(saved.stderr || "Could not prepare " + path);
     }

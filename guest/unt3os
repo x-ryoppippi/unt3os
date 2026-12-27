@@ -1,83 +1,246 @@
 #!/bin/sh
 set -eu
 
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+LC_ALL=C
+export PATH LC_ALL
+
 usage() {
     printf '%s\n' \
         'unt3os: tools for this guest workspace' \
         '' \
-        'Usage: unt3os info|doctor|guide'
+        'Usage: unt3os info|doctor [--json]|guide'
 }
 
-os_name() {
+os_id() {
     if [ -r /etc/os-release ]; then
-        sed -n 's/^PRETTY_NAME=//p' /etc/os-release
-    else
-        printf '%s\n' 'Unknown Linux'
+        awk -F= '$1 == "ID" { gsub(/[^A-Za-z0-9_.-]/, "", $2); print substr($2, 1, 32); exit }' /etc/os-release
     fi
+}
+
+tool_present() {
+    case "$1" in
+        fd) command -v fd >/dev/null 2>&1 || command -v fdfind >/dev/null 2>&1 ;;
+        *) command -v "$1" >/dev/null 2>&1 ;;
+    esac
+}
+
+json_number() {
+    case "$1" in
+        ''|*[!0-9]*) printf null ;;
+        *) printf '%s' "$1" ;;
+    esac
+}
+
+json_version() {
+    case "$1" in
+        ''|*[!0-9.]*) printf null ;;
+        *) printf '"%s"' "$1" ;;
+    esac
 }
 
 info() {
-    printf 'Guest: %s\n' "$(os_name)"
-    printf 'Architecture: %s\n' "$(uname -m)"
-    printf 'Kernel: %s\n' "$(uname -r)"
-    printf 'Identity: %s\n' "$(id)"
-    printf 'Working directory: %s\n' "$PWD"
+    printf 'Guest: %s\n' "$(os_id)"
+    printf 'Architecture: %s\n' "$(uname -m | tr -cd 'A-Za-z0-9._-')"
+    printf 'Kernel: %s\n' "$(uname -r | tr -cd 'A-Za-z0-9._+-')"
+    printf 'Identity: uid %s\n' "$(id -u | tr -cd '0-9')"
+    printf 'Working directory: %s\n' "$(pwd -P | tr -cd 'A-Za-z0-9._/ -')"
 }
 
 doctor() {
-    workspace=/workspace
-    uid=$(id -u)
-    printf 'Guest: %s\n' "$(os_name)"
-    printf 'Architecture: %s\n' "$(uname -m)"
-    printf 'Kernel: %s\n' "$(uname -r)"
-    if [ "$uid" -eq 0 ]; then
-        printf 'Identity: uid 0 (root)\n'
+    json=$1
+
+    guest_os=$(os_id)
+    [ -n "$guest_os" ] || guest_os=unknown
+    architecture=$(uname -m 2>/dev/null | tr -cd 'A-Za-z0-9._-')
+    [ -n "$architecture" ] || architecture=unknown
+
+    shell_binary=$(readlink "/proc/$$/exe" 2>/dev/null || readlink /bin/sh 2>/dev/null || printf sh)
+    case "${shell_binary##*/}" in
+        busybox) shell_name=ash ;;
+        dash) shell_name=dash ;;
+        bash) shell_name=bash ;;
+        *) shell_name=sh ;;
+    esac
+
+    shell_version=
+    case "$shell_name" in
+        ash)
+            shell_version=$(busybox 2>&1 | sed -n '1{s/^BusyBox v\([0-9][0-9.]*\).*/\1/p;}')
+            ;;
+        dash)
+            if command -v dpkg-query >/dev/null 2>&1; then
+                shell_version=$(dpkg-query -W -f='${Version}\n' dash 2>/dev/null | sed -n '1{s/^\([0-9][0-9.]*\).*/\1/p;}')
+            fi
+            ;;
+        bash)
+            shell_version=$(bash --version 2>/dev/null | sed -n '1{s/.*version \([0-9][0-9.]*\).*/\1/p;}')
+            ;;
+    esac
+    shell_version_json=$(json_version "$shell_version")
+    bash_available=false
+    bash_version=
+    if command -v bash >/dev/null 2>&1; then
+        bash_available=true
+        bash_version=$(bash --version 2>/dev/null | sed -n '1{s/.*version \([0-9][0-9.]*\).*/\1/p;}')
+    fi
+    bash_version_json=$(json_version "$bash_version")
+
+    uid=$(id -u 2>/dev/null | tr -cd '0-9')
+    if [ -n "$uid" ]; then
+        uid_json=$uid
+        is_root=false
+        [ "$uid" != 0 ] || is_root=true
     else
-        printf 'Identity: uid %s\n' "$uid"
+        uid_json=null
+        is_root=false
     fi
 
-    if [ -d "$workspace" ] && [ -w "$workspace" ]; then
-        printf 'Workspace: %s exists and is writable\n' "$workspace"
-    elif [ -d "$workspace" ]; then
-        printf 'Workspace: %s exists but is not writable\n' "$workspace"
-        return 1
-    else
-        printf 'Workspace: %s is missing\n' "$workspace"
-        return 1
+    workspace_exists=false
+    workspace_writable=false
+    [ -d /workspace ] && workspace_exists=true
+    [ -d /workspace ] && [ -w /workspace ] && workspace_writable=true
+    workspace_ready=false
+    doctor_status=1
+    if [ "$workspace_exists" = true ] && [ "$workspace_writable" = true ]; then
+        workspace_ready=true
+        doctor_status=0
     fi
 
-    if [ -r /proc/net/route ] && awk 'NR > 1 && $2 == "00000000" { found = 1 } END { exit !found }' /proc/net/route; then
-        printf '%s\n' 'Network: an IPv4 default route is present'
-    else
-        printf '%s\n' 'Network: no IPv4 default route is present'
+    route_table_checked=false
+    default_route=null
+    if [ -r /proc/net/route ]; then
+        route_table_checked=true
+        default_route=$(awk 'NR > 1 && $2 == "00000000" { found = 1 } END { if (found) print "true"; else print "false" }' /proc/net/route)
     fi
 
-    if command -v df >/dev/null 2>&1; then
-        printf 'Workspace disk: '
-        df -h "$workspace" | tail -n 1
+    memory_mib=
+    if [ -r /proc/meminfo ]; then
+        memory_kib=$(awk '$1 == "MemTotal:" && $2 ~ /^[0-9]+$/ { print $2; exit }' /proc/meminfo)
+        case "$memory_kib" in
+            ''|*[!0-9]*) ;;
+            *) memory_mib=$((memory_kib / 1024)) ;;
+        esac
     fi
+
+    filesystem_total_mib=
+    filesystem_available_mib=
+    if [ "$workspace_exists" = true ] && command -v df >/dev/null 2>&1; then
+        filesystem_values=$(df -Pk /workspace 2>/dev/null | awk 'NR > 1 && $2 ~ /^[0-9]+$/ && $4 ~ /^[0-9]+$/ { print $2, $4; exit }')
+        if [ -n "$filesystem_values" ]; then
+            set -- $filesystem_values
+            filesystem_total_mib=$(($1 / 1024))
+            filesystem_available_mib=$(($2 / 1024))
+        fi
+    fi
+
+    if [ "$json" = true ]; then
+        printf '{\n'
+        printf '  "scope": "guest-only",\n'
+        printf '  "guest": {"os": "%s", "architecture": "%s"},\n' "$guest_os" "$architecture"
+        printf '  "shell": {"posix_sh": true, "implementation": "%s", "version": %s, "bash_available": %s, "bash_version": %s},\n' "$shell_name" "$shell_version_json" "$bash_available" "$bash_version_json"
+        printf '  "agent": {"uid": %s, "root_in_guest": %s, "workspace_ready": %s},\n' "$uid_json" "$is_root" "$workspace_ready"
+        printf '  "workspace": {"path": "/workspace", "exists": %s, "writable": %s},\n' "$workspace_exists" "$workspace_writable"
+        printf '  "tools": {'
+        first=true
+        for tool in bash git curl jq rg fd python3 node pnpm gh; do
+            if [ "$first" = true ]; then first=false; else printf ', '; fi
+            if tool_present "$tool"; then tool_value=true; else tool_value=false; fi
+            printf '"%s": %s' "$tool" "$tool_value"
+        done
+        printf '},\n'
+        printf '  "network": {"ipv4_default_route": %s, "route_table_checked": %s},\n' "$default_route" "$route_table_checked"
+        printf '  "memory_total_mib": %s,\n' "$(json_number "$memory_mib")"
+        printf '  "workspace_filesystem": {"total_mib": %s, "available_mib": %s}\n' "$(json_number "$filesystem_total_mib")" "$(json_number "$filesystem_available_mib")"
+        printf '}\n'
+    else
+        printf 'unt3os doctor — read-only checks inside this guest\n'
+        printf 'Guest: %s · %s\n' "$guest_os" "$architecture"
+        printf 'Shell: %s (POSIX sh)' "$shell_name"
+        [ -n "$shell_version" ] && printf ' · %s' "$shell_version"
+        printf '\n'
+        if [ "$bash_available" = true ] && [ "$shell_name" != bash ]; then
+            printf 'Bash: available · %s\n' "$bash_version"
+        fi
+        if [ "$uid_json" = null ]; then
+            printf 'Agent identity: unavailable\n'
+        elif [ "$is_root" = true ]; then
+            printf 'Agent identity: uid 0 (root inside guest)\n'
+        else
+            printf 'Agent identity: uid %s\n' "$uid"
+        fi
+        if [ "$workspace_exists" = true ]; then
+            if [ "$workspace_writable" = true ]; then
+                printf 'Workspace: /workspace exists and is writable\n'
+            else
+                printf 'Workspace: /workspace exists but is not writable\n'
+            fi
+        else
+            printf 'Workspace: /workspace is missing\n'
+        fi
+        printf 'Tools:'
+        for tool in bash git curl jq rg fd python3 node pnpm gh; do
+            if tool_present "$tool"; then
+                printf ' %s=yes' "$tool"
+            else
+                printf ' %s=no' "$tool"
+            fi
+        done
+        printf '\n'
+        case "$default_route" in
+            true) printf 'Guest IPv4 default route: present (route table only)\n' ;;
+            false) printf 'Guest IPv4 default route: absent (route table only)\n' ;;
+            *) printf 'Guest IPv4 default route: unavailable\n' ;;
+        esac
+        [ -n "$memory_mib" ] && printf 'Guest memory: %s MiB\n' "$memory_mib"
+        if [ -n "$filesystem_total_mib" ] && [ -n "$filesystem_available_mib" ]; then
+            printf 'Workspace filesystem: %s MiB total, %s MiB available\n' "$filesystem_total_mib" "$filesystem_available_mib"
+        fi
+        printf 'This reports the guest only; it does not check the host or an external agent.\n'
+    fi
+
+    return "$doctor_status"
 }
 
 guide() {
     printf '%s\n' \
         'This is a Linux guest workspace in your browser.' \
-        'It does not call an AI service. Commands run in the guest.' \
+        'It does not run an AI service. Commands run in the guest.' \
+        'A compatible browser may provide optional WebMCP tools for the active workspace.' \
         '' \
         'Try these commands from /workspace:' \
         '  unt3os info' \
         '  unt3os doctor' \
+        '  unt3os doctor --json' \
         '  sh hello.sh' \
         '  sh check.sh' \
         '' \
-        'To try the check, change Hello to Goodbye in hello.sh, run sh check.sh,' \
-        'then change it back and run the check again.' \
-        'Keep anything you need outside this session by exporting it first.'
+        'To try the check, change Hello to Goodbye in hello.sh and run' \
+        'sh check.sh. Restore Hello and run the check again.' \
+        'Export files you want to keep before closing or reloading this workspace.'
 }
 
 case "${1:-}" in
-    info) info ;;
-    doctor) doctor ;;
-    guide) guide ;;
-    -h|--help|help|'') usage ;;
-    *) usage >&2; exit 2 ;;
+    info)
+        [ "$#" -eq 1 ] || { usage >&2; exit 2; }
+        info
+        ;;
+    doctor)
+        case "$#" in
+            1) doctor false ;;
+            2) [ "$2" = --json ] || { usage >&2; exit 2; }; doctor true ;;
+            *) usage >&2; exit 2 ;;
+        esac
+        ;;
+    guide)
+        [ "$#" -eq 1 ] || { usage >&2; exit 2; }
+        guide
+        ;;
+    -h|--help|help|'')
+        usage
+        ;;
+    *)
+        usage >&2
+        exit 2
+        ;;
 esac

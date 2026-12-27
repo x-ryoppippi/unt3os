@@ -1,23 +1,40 @@
 # unt3os guest tools
 
-These files are a small demo workspace for the unt3os browser prototype. They
-are original project files and are not part of the upstream t3os project.
+This is an original demo workspace for unt3os, a t3os-inspired browser
+prototype. The Linux guest runs on Unkernel. It is not the upstream t3os image
+or installer.
 
-The shell runs inside a Linux guest. `unt3os info` prints details read
-from that guest. `unt3os doctor` reports the current user, the `/workspace`
-directory, the IPv4 default route visible to the guest, and the workspace
-filesystem. `unt3os guide` lists the demo commands.
+The shell runs as root inside this guest. It cannot read host files through a
+mounted workspace, and guest network access is unavailable. Every workspace is
+temporary. Download files that you want to keep before closing or reloading it.
 
-There is no AI service in this demo. The scripts exercise real guest shell and
-file operations. Start from `/workspace`:
+On supported browsers, an optional WebMCP bridge may let a browser coding agent
+work with the active unt3os workspace. Use those tools only when they are
+available and enabled. They are scoped to the active workspace. The bridge runs
+through the browser and does not install an AI service in the guest.
+
+These files are seeded into `/workspace`. The shell can read and change those
+files, and the browser UI can edit, create and download files in that directory.
+
+`unt3os doctor` gives a read-only report about this guest. It checks the
+available shell and a fixed list of development tools, the guest architecture,
+the current uid, whether `/workspace` is writable, the IPv4 route table, and
+optional guest-visible memory and filesystem sizes. It does not check the host,
+network connectivity, a browser agent, or whether an agent can complete a task.
+`unt3os doctor --json` prints the same report as JSON. A successful report
+means only that `/workspace` exists and is writable. The route field reports
+the guest route table and does not test network access.
+
+Try these commands from `/workspace`:
 
 ```sh
 unt3os info
 unt3os doctor
+unt3os doctor --json
 sh hello.sh
 sh check.sh
 ```
 
-To see a failing check, change `Hello` to `Goodbye` in `hello.sh` and run
-`sh check.sh`. Restore `Hello` and run the check again. Keep files outside this
-session by exporting them first.
+To see a failing check, change `Hello` to `Goodbye` in `hello.sh`, then run
+`sh check.sh`. Restore `Hello` and run the check again. This prototype has no
+CI or hosted AI service. `sh check.sh` runs locally inside the guest.

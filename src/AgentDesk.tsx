@@ -6,6 +6,8 @@ import {
 } from "@lucide/solid";
 import { CodeEditor } from "./CodeEditor";
 import { Terminal } from "./Terminal";
+import { GuestCommand, T3Brief } from "./T3Desk";
+import type { CommandResult } from "./t3";
 import { validModel } from "./localModel";
 import "./agentDesk.css";
 
@@ -27,6 +29,10 @@ export type AgentDeskProps = {
   busy: string;
   running: boolean;
   error: string;
+  mode: "T3 Code" | "OpenCode";
+  changeMode: (mode: AgentDeskProps["mode"]) => void;
+  command: (script: string) => void;
+  result?: CommandResult;
   events: readonly { kind: "step" | "tool" | "answer" | "error"; text: string }[];
   run: (model: string, task: string) => void;
   cancel: () => void;
@@ -104,6 +110,8 @@ export function AgentDesk(props: AgentDeskProps) {
   const [draft, setDraft] = createSignal<string>();
   const [elapsed, setElapsed] = createSignal(0);
 
+  const t3 = () => props.mode === "T3 Code";
+  const usingModel = () => !t3() && props.running;
   const task = () => draft() ?? (props.project === "sample" ? sampleTask : "");
   const idle = () => !props.busy && !props.running;
   const available = () => idle() && (props.status === "Running" || props.status === "Exited");
@@ -111,7 +119,7 @@ export function AgentDesk(props: AgentDeskProps) {
   const reviewing = () => props.patch !== undefined;
   const activity = () => {
     if (props.busy) return props.busy;
-    if (props.running) return "OpenCode is working…";
+    if (props.running) return t3() ? "Running guest command…" : "OpenCode is working…";
     return props.status === "Starting" ? "Starting Ubuntu…" : "";
   };
   const blocked = () => {
@@ -143,7 +151,7 @@ export function AgentDesk(props: AgentDeskProps) {
 
   function allow() {
     consent.close();
-    if (blocked()) return;
+    if (t3() || blocked()) return;
     if (reviewing()) props.hidePatch();
     setExpanded(false);
     setView("activity");
@@ -163,7 +171,7 @@ export function AgentDesk(props: AgentDeskProps) {
         <PixelPc />
         <div class="desk-identity">
           <h2>Agent PC</h2>
-          <p>Ubuntu ARM64 <span>· Git, Python, Node and GCC · OpenCode on demand</span></p>
+          <p>Ubuntu ARM64 <span>· Git, Python, Node and GCC</span></p>
         </div>
         <div class="spacer" />
         <div class="desk-now">
@@ -183,7 +191,7 @@ export function AgentDesk(props: AgentDeskProps) {
         <For each={views}>{item =>
           <button class={["tab", { current: view() === item.id }]} aria-pressed={view() === item.id ? "true" : "false"}
             onClick={() => setView(item.id)}>
-            {item.label}<Show when={item.id === "activity" && props.running}><i class="desk-live" /></Show>
+            {item.id === "activity" && t3() ? "Commands" : item.label}<Show when={item.id === "activity" && props.running}><i class="desk-live" /></Show>
           </button>
         }</For>
       </div>
@@ -197,11 +205,21 @@ export function AgentDesk(props: AgentDeskProps) {
 
       <div class="desk-body">
         <section class="desk-brief" aria-label="Brief">
-          <Show when={!props.project}>
-            <div class="desk-pitch">
-              <h2>Give your coding agent its own Linux PC</h2>
-              <p>It gets root inside the guest. Your computer’s folders stay outside.</p>
-            </div>
+          <div class="desk-modes" role="group" aria-label="Agent workflow">
+            <For each={["T3 Code", "OpenCode"] as const}>{mode =>
+              <button aria-pressed={props.mode === mode ? "true" : "false"} disabled={!idle() || reviewing()}
+                onClick={() => props.changeMode(mode)}>{mode}</button>
+            }</For>
+          </div>
+          <Show when={t3()} fallback={
+            <Show when={!props.project}>
+              <div class="desk-pitch">
+                <h2>Give OpenCode its own Linux PC</h2>
+                <p>It gets root inside the guest. Your computer’s folders stay outside.</p>
+              </div>
+            </Show>
+          }>
+            <T3Brief ready={!!props.project} sample={props.project === "sample"} />
           </Show>
 
           <div class="desk-step">
@@ -231,9 +249,9 @@ export function AgentDesk(props: AgentDeskProps) {
             }} />
           </div>
 
-          <form class="desk-step" onSubmit={event => {
+          <form class="desk-step" hidden={t3()} onSubmit={event => {
             event.preventDefault();
-            if (!blocked()) consent.showModal();
+            if (!t3() && !blocked()) consent.showModal();
           }}>
             <h3>Agent</h3>
             <label for={id + "-model"}>Local model</label>
@@ -251,41 +269,54 @@ export function AgentDesk(props: AgentDeskProps) {
 
         <main class="desk-stage">
           <div class="desk-activity">
-            <section class="desk-pane" aria-label="Activity" hidden={reviewing()}>
+            <section class="desk-pane" aria-label={t3() ? "Commands" : "Activity"} hidden={reviewing()}>
               <div class="desk-pane-head">
-                <h2>Activity</h2>
+                <h2>{t3() ? "Commands" : "Activity"}</h2>
                 <div class="spacer" />
                 <button class="desk-secondary" disabled={!idle() || !props.canRewind}
-                  title={props.canRewind ? "Return to the checkpoint from before the last run" : "A checkpoint is saved before each run"}
+                  title={props.canRewind ? "Return to the saved checkpoint" : "A checkpoint is saved before you start"}
                   onClick={() => rewinding.showModal()}><History />Rewind</button>
                 <button ref={reviewButton} class={["desk-secondary", { ready: props.events.length > 0 }]}
                   disabled={!available() || !props.project} title="Compare the project with the version you brought"
                   onClick={() => props.inspect()}><FileDiff />Review patch</button>
               </div>
-              <Show when={props.events.length > 0} fallback={
-                <div class="desk-empty">
-                  <PixelPc />
-                  <p>{props.running ? "Waiting for the first step. A local model can take a few minutes to load."
-                    : "OpenCode’s steps, commands and answer appear here."}</p>
-                  <ol>
-                    <li>Save a checkpoint</li>
-                    <li>Let OpenCode work</li>
-                    <li>Review the patch</li>
-                  </ol>
-                </div>
+              <Show when={t3()} fallback={
+                <Show when={props.events.length > 0} fallback={
+                  <div class="desk-empty">
+                    <PixelPc />
+                    <p>{props.running ? "Waiting for the first step. A local model can take a few minutes to load."
+                      : "OpenCode’s steps, commands and answer appear here."}</p>
+                    <ol>
+                      <li>Save a checkpoint</li>
+                      <li>Let OpenCode work</li>
+                      <li>Review the patch</li>
+                    </ol>
+                  </div>
+                }>
+                  <div class="desk-scroll" tabindex="0" role="log" aria-label="OpenCode activity">
+                    <ul>
+                      <For each={props.events} keyed={false}>{event =>
+                        <li class={"desk-" + event().kind}>
+                          {event().kind === "error" ? <CircleX /> : event().kind === "answer" ? <Bot />
+                            : event().kind === "tool" ? <SquareTerminal /> : <ChevronRight />}
+                          <span class="desk-kind">{event().kind}: </span>
+                          <bdi>{event().text}</bdi>
+                        </li>
+                      }</For>
+                    </ul>
+                  </div>
+                </Show>
               }>
-                <div class="desk-scroll" tabindex="0" role="log" aria-label="OpenCode activity">
-                  <ul>
-                    <For each={props.events} keyed={false}>{event =>
-                      <li class={"desk-" + event().kind}>
-                        {event().kind === "error" ? <CircleX /> : event().kind === "answer" ? <Bot />
-                          : event().kind === "tool" ? <SquareTerminal /> : <ChevronRight />}
-                        <span class="desk-kind">{event().kind}: </span>
-                        <bdi>{event().text}</bdi>
-                      </li>
-                    }</For>
-                  </ul>
-                </div>
+                <Show when={props.project} fallback={
+                  <div class="desk-empty">
+                    <PixelPc />
+                    <h2>Give your agent a Linux PC in a tab</h2>
+                    <p>Try the basket or import a ZIP. Duplicate the running PC, let your agent fix the copy and keep the patch.</p>
+                  </div>
+                }>
+                  <GuestCommand enabled={idle() && props.status === "Running"} sample={props.project === "sample"}
+                    canRewind={props.canRewind} command={props.command} result={props.result} />
+                </Show>
               </Show>
             </section>
 
@@ -328,8 +359,8 @@ export function AgentDesk(props: AgentDeskProps) {
         <span class="platform desk-system" title={props.system}><Cpu /><bdi>{props.system || "Ubuntu ARM64"}</bdi></span>
         <span class="wide">{props.dimensions}</span>
         <div class="spacer" />
-        <span class={{ "desk-open": props.running }}>
-          {props.running ? <Zap /> : <Unplug />}{props.running ? "Ollama access on" : "Ollama access off"}
+        <span class={{ "desk-open": usingModel() }}>
+          {usingModel() ? <Zap /> : <Unplug />}{t3() ? "No host mounts" : usingModel() ? "Ollama access on" : "Ollama access off"}
         </span>
         <span class="wide"><HardDrive />Save machine before reloading</span>
         <button aria-label="Restart workspace" title="Restart workspace" onClick={() => props.restart()}><RotateCcw /><span>Restart</span></button>
@@ -355,7 +386,7 @@ export function AgentDesk(props: AgentDeskProps) {
       </dialog>
 
       <dialog ref={rewinding} class="desk-dialog" aria-labelledby={id + "-rewind"}>
-        <div class="dialog-heading"><h2 id={id + "-rewind"}>Go back to before the last run?</h2></div>
+        <div class="dialog-heading"><h2 id={id + "-rewind"}>Go back to the saved checkpoint?</h2></div>
         <p>Files, memory and running programs return to the checkpoint. Everything done since then is lost, including your own edits.</p>
         <div class="desk-dialog-actions">
           <button type="button" onClick={() => rewinding.close()}>Cancel</button>

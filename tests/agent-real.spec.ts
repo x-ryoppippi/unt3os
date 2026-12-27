@@ -24,6 +24,7 @@ test("a guest agent fixes the basket and a full rewind restores the shell", asyn
   };
   await enter("attempt=1; id -u; ulimit -n");
   await expect(terminal).toContainText("65536");
+  await button("OpenCode").click();
   await button("Try sample").click();
   await expect(page.getByText("Sample basket", { exact: true })).toBeVisible({ timeout: 90000 });
   await page.getByRole("textbox", { name: "Local model" }).fill(model!);

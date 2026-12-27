@@ -27,7 +27,7 @@ async function boot(page: Page, replies: unknown[] = [], archiveMode: "fail" | "
   });
   await page.goto("/agent");
   await expect(page.locator("footer .state")).toHaveText("Running", slow);
-  await off(page);
+  await expect(page.locator("footer:visible")).toContainText("No host mounts");
   expect(calls).toEqual([]);
   expect(chunks).toEqual([]);
   return { calls, chunks };
@@ -43,6 +43,7 @@ async function shell(page: Page, command: string, output: string) {
 async function sample(page: Page) {
   await button(page, "Try sample").click();
   await expect(page.getByText("Sample basket", { exact: true })).toBeVisible(slow);
+  await button(page, "OpenCode").click();
   await page.getByLabel("Local model").fill(model);
   await button(page, "Run OpenCode").click();
   await expect(button(page, "Allow this run")).toBeVisible();
@@ -189,6 +190,7 @@ test("a downloaded Agent PC resumes from the workbench with no model access", as
   await button(page, "Open workspace").click();
   await expect(page.getByText("Restored snapshot", { exact: true })).toBeVisible(slow);
   await expect(page.locator("footer:visible .state")).toHaveText("Running", slow);
+  await button(page, "OpenCode").click();
   await off(page);
   await expect(page.getByLabel("Local model", { exact: true })).toHaveValue("");
   await expect(button(page, "Rewind")).toBeDisabled();
@@ -229,7 +231,7 @@ test("guest root has no /Users mount and a Git ZIP edit exports the exact patch"
   await expect(page.getByText("Restored snapshot", { exact: true })).toBeVisible(slow);
   await expect(page.locator("footer:visible .state")).toHaveText("Running", slow);
   await shell(page, "echo copy-$(cat project/note.txt)", "copy-after");
-  await off(page);
+  await expect(page.locator("footer:visible")).toContainText("No host mounts");
   expect(calls).toEqual([]);
   expect(chunks).toEqual([]);
 });

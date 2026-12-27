@@ -60,6 +60,31 @@
 .desk .desk-run { width: 100%; height: 40px; margin-top: 14px; font-size: 14px; }
 .desk-run svg { width: 14px; fill: currentColor; }
 
+.desk-modes { display: flex; padding: 4px; gap: 4px; border: 1px solid var(--line); background: var(--bg); border-radius: 10px; margin-bottom: 22px; }
+.desk-modes button { flex: 1; color: var(--dim); height: 34px; font-size: 13.5px; }
+.desk-modes [aria-pressed="true"] { color: var(--active); background: #3b2938; }
+.desk-t3 h3 { font-size: 20px; letter-spacing: -.45px; margin-bottom: 7px; }
+.desk-t3 > p { line-height: 1.5; color: var(--dim); }
+.desk-t3 :is(.primary, .desk-secondary) { width: 100%; margin-top: 10px; }
+.desk-t3 details { margin: 12px 0; }
+.desk-t3 summary { cursor: pointer; color: #e9dfed; font-size: 13px; }
+.desk-t3 textarea { margin-top: 7px; color: var(--dim); }
+.desk-commands { flex: 1; min-height: 0; padding: 4px 20px 16px; overflow: auto; }
+.desk-command-label, .desk-command-run { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 12px; }
+.desk-command-label { font-weight: 570; }
+.desk-command-label span { font-size: 12.5px; font-weight: 400; color: var(--dim); }
+.desk-command-label code { font-size: 12px; }
+.desk-commands textarea { display: block; width: 100%; margin: 8px 0 10px; padding: 10px 12px; border: 1px solid #4b414f; border-radius: 8px; background: #0b090e; resize: vertical; font: 14px/1.5 var(--mono); min-height: 44px; tab-size: 4; }
+.desk-command-run .desk-hint { flex: 1 0 160px; }
+.desk-command-run svg { width: 14px; fill: currentColor; }
+.desk-output { margin-top: 12px; border-left: 2px solid #f09095; padding: 2px 12px; }
+.desk-output strong { color: #ffaaaa; font: 600 13px/1.6 var(--mono); }
+.desk-output.success { border-color: var(--green); }
+.desk-output.success strong { color: var(--green); }
+.desk-output pre { padding: 0; font: 14px/1.55 var(--mono); }
+.desk-output .desk-previous { color: var(--dim); }
+.desk-empty h2 { font-size: 20px; letter-spacing: -.5px; text-wrap: balance; }
+
 .desk .desk-stage { display: grid; grid-template: minmax(0, 1.1fr) minmax(0, 1fr) / minmax(0, 1fr); min-height: 0; }
 .desk.expanded .desk-stage { grid-template-rows: minmax(0, 1fr); }
 .desk.expanded .desk-activity { display: none; }
@@ -134,6 +159,9 @@
   .desk .desk-expand { display: none; }
 }
 @media (max-width: 760px) {
+  .desk .desk-t3 a, .desk-modes button, .desk-commands button { min-height: 44px; }
+  .desk-commands { padding-inline: 16px; }
+  .desk-commands textarea { font-size: 16px; }
   .desk-bar { gap: 11px; height: 58px; padding: 0 12px; }
   .desk-identity p span { display: none; }
   .desk :is(.desk-secondary, .desk-stop, .desk-run, .desk-sources button, .desk-alert button, .desk-dialog-actions button) { min-height: 44px; }
@@ -149,6 +177,7 @@
   .desk.working .desk-identity { display: none; }
 }
 @media (max-width: 380px) {
+  .desk-pane-head h2 { font-size: 13px; }
   .desk-pane-head { gap: 6px; padding: 0 8px 0 12px; }
   .desk .desk-pane-head .desk-secondary { padding: 0 9px; gap: 6px; }
   .desk-dialog dl { grid-template-columns: minmax(0, 1fr); gap: 3px; }

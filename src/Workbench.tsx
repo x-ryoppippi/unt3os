@@ -6,13 +6,14 @@ import { snapshotStem } from "./snapshot";
 import type { SnapshotIntent } from "./Snapshots";
 import { Compare } from "./Compare";
 import { Workspace } from "./Workspace";
+import type { AgentDeskProps } from "./AgentDesk";
 import { AgentWorkspace } from "./AgentWorkspace";
 
 interface Session {
   name: string;
   restored?: RestoredWorkspace;
   agent?: boolean;
-  rewound?: boolean;
+  rewound?: AgentDeskProps["mode"];
 }
 
 const first: Session = /^\/agent\/?$/.test(location.pathname)
@@ -55,8 +56,8 @@ function Workbench() {
     replace(session);
   }
 
-  function replace(session: Session, restored?: RestoredWorkspace) {
-    const next = { name: session.name, agent: session.agent, restored, rewound: !!restored };
+  function replace(session: Session, restored?: RestoredWorkspace, rewound?: AgentDeskProps["mode"]) {
+    const next = { name: session.name, agent: session.agent, restored, rewound };
     setSessions(items => items.map(item => item === session ? next : item));
     if (session === active()) select(next);
   }
@@ -135,7 +136,7 @@ function Workbench() {
           <Show when={full()}><p class="menu-hint">{limitHint()}</p></Show>
         </div>
         <div class="spacer" />
-        <button class="guide-link new-agent" aria-label="New Agent PC" title={limitHint() ?? "Start a dedicated Linux PC for OpenCode"}
+        <button class="guide-link new-agent" aria-label="New Agent PC" title={limitHint() ?? "Start a Linux PC for T3 Code or OpenCode"}
           disabled={full()} onClick={addAgent}><Bot />Agent PC</button>
         <a href="/repro" target="_blank" rel="noopener noreferrer" aria-label="Open repro lab" class="guide-link repro-link"><FlaskConical />Repro lab<ArrowUpRight /></a>
         <div class="header-rule" />
@@ -162,7 +163,7 @@ function Workbench() {
       </header>
       <For each={sessions()}>{session => session.agent ?
         <AgentWorkspace name={session.name} active={session === active()} restored={session.restored} rewound={session.rewound}
-          restart={() => restart(session)} replace={state => replace(session, state)}
+          restart={() => restart(session)} replace={(state, mode) => replace(session, state, mode)}
           snapshot={session === active() ? intent() : undefined} closeSnapshot={() => setIntent(undefined)} resume={resume} /> :
         <Workspace name={session.name} active={session === active()} restored={session.restored}
           restart={() => restart(session)} compare={script => setComparison({ script })}

@@ -10,17 +10,18 @@ import { checkModel } from "./localModel";
 import { importProject, projectPatch, sampleProject } from "./project";
 import { openSnapshot, snapshotFile, snapshotStem } from "./snapshot";
 import { Snapshots, type SnapshotIntent } from "./Snapshots";
+import { runCommand, visibleText, type CommandResult } from "./t3";
 import { restoreScreen, saveScreen } from "./Terminal";
 
 export function AgentWorkspace(props: {
   name: string;
   active: boolean;
   restored?: RestoredWorkspace;
-  rewound?: boolean;
+  rewound?: AgentDeskProps["mode"];
   snapshot?: SnapshotIntent;
   closeSnapshot: () => void;
   resume: (restored: RestoredWorkspace) => void;
-  replace: (restored: RestoredWorkspace) => void;
+  replace: (restored: RestoredWorkspace, mode: AgentDeskProps["mode"]) => void;
   restart: () => void;
 }) {
   const restored = untrack(() => props.restored);
@@ -37,6 +38,8 @@ export function AgentWorkspace(props: {
   const [events, setEvents] = createSignal<AgentEvent[]>([]);
   const [running, setRunning] = createSignal(false);
   const [checkpoint, setCheckpoint] = createSignal<Blob>();
+  const [mode, setMode] = createSignal<AgentDeskProps["mode"]>(untrack(() => props.rewound) ?? "T3 Code");
+  const [result, setResult] = createSignal<CommandResult>();
   let guest: Guest | undefined;
   let terminal: XTerm;
   let shell: Pty | undefined;
@@ -92,7 +95,7 @@ export function AgentWorkspace(props: {
           signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]),
         });
         if (hasProject.exitCode === 0) setProject("restored");
-        step(props.rewound ? "Rewound to the checkpoint before the run." : "Resumed this PC. Model access is off.");
+        step(props.rewound ? "Rewound to the saved checkpoint." : "Resumed this PC. Model access is off.");
       } else {
         terminal.writeln("\x1b[1;35munt3os\x1b[0m · Agent PC · Ubuntu ARM64");
         terminal.writeln("Guest root · No host mounts · Guest loopback only\r\n");
@@ -127,24 +130,54 @@ export function AgentWorkspace(props: {
     });
   }
 
+  async function saveCheckpoint(pc: Guest, active: AbortSignal) {
+    setBusy("Saving checkpoint…");
+    const state = await pc.snapshot(active);
+    const saved = await snapshotFile({ state, screen: saveScreen(terminal) }, active);
+    active.throwIfAborted();
+    setCheckpoint(saved);
+    step("Checkpoint saved. You can rewind this PC after the run.");
+  }
+
+  const canRun = () => project() && !task && idle() && status() === "Running" && patch() === undefined;
+
+  async function command(script: string) {
+    if (!guest || mode() !== "T3 Code" || !canRun()) return;
+    task = new AbortController();
+    const active = AbortSignal.any([signal, task.signal]);
+    setRunning(true);
+    setError("");
+    setResult(undefined);
+    try {
+      if (!checkpoint()) await saveCheckpoint(guest, active);
+      setBusy("Running guest command…");
+      const output = await runCommand(guest, script, active);
+      active.throwIfAborted();
+      setResult(output);
+    } catch (e) {
+      if (active.aborted) setError("Command stopped. Check partial changes or rewind.");
+      else fail(e);
+    } finally {
+      task.abort();
+      task = undefined;
+      setRunning(false);
+      setBusy("");
+    }
+  }
+
   async function run(model: string, prompt: string) {
-    if (!guest?.runAgent || !project() || task || !available() || status() !== "Running") return;
+    if (!guest?.runAgent || mode() !== "OpenCode" || !canRun()) return;
     task = new AbortController();
     const limit = AbortSignal.timeout(15 * 60_000);
     const active = AbortSignal.any([signal, task.signal, limit]);
     setRunning(true);
     setError("");
     setEvents([]);
-    setPatch(undefined);
+    setResult(undefined);
     try {
       setBusy("Checking local model…");
       await checkModel(model, active);
-      setBusy("Saving checkpoint…");
-      const state = await guest.snapshot(active);
-      const saved = await snapshotFile({ state, screen: saveScreen(terminal) }, active);
-      active.throwIfAborted();
-      setCheckpoint(saved);
-      step("Checkpoint saved. You can rewind this PC after the run.");
+      await saveCheckpoint(guest, active);
       setBusy("Loading OpenCode…");
       const archive = await loadOpenCode(active, n => setBusy("Loading OpenCode · " + n + "%"));
       active.throwIfAborted();
@@ -178,7 +211,7 @@ export function AgentWorkspace(props: {
         if (!props.active || signal.aborted) next.abort();
         next.signal.throwIfAborted();
         restore = undefined;
-        props.replace({ guest: pc, lifetime: next, screen, cols: tty.cols, rows: tty.rows });
+        props.replace({ guest: pc, lifetime: next, screen, cols: tty.cols, rows: tty.rows }, mode());
       } catch (e) {
         if (next.signal.aborted) return;
         next.abort();
@@ -192,8 +225,7 @@ export function AgentWorkspace(props: {
     if (!pc || !available()) return;
     void action("Reading changes…", async () => {
       const bytes = await projectPatch(pc, signal);
-      const preview = new TextDecoder().decode(bytes).replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/gu,
-        char => "\\u" + char.charCodeAt(0).toString(16).padStart(4, "0"));
+      const preview = visibleText(new TextDecoder().decode(bytes));
       setPatch({ bytes: new Blob([new Uint8Array(bytes)], { type: "application/octet-stream" }), preview });
     });
   }
@@ -224,6 +256,8 @@ export function AgentWorkspace(props: {
         reopen={() => void openShell()} restart={props.restart} project={project()}
         sample={() => bring()} importZip={file => bring(file)}
         busy={busy()} running={running()} error={error()} events={events()}
+        mode={mode()} changeMode={next => { if (idle() && !patch()) setMode(next); }}
+        command={script => void command(script)} result={result()}
         run={(model, prompt) => void run(model, prompt)} cancel={() => task?.abort()}
         canRewind={!!checkpoint()} rewind={rewind} inspect={inspect} patch={patch()?.preview}
         download={() => {

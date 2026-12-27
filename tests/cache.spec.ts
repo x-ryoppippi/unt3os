@@ -34,3 +34,34 @@ test("boots with integrity checks when persistent storage is disabled", async ({
   await page.goto("/");
   await expect(page.locator("footer .state.running")).toBeVisible({ timeout: 30_000 });
 });
+
+test("releases the disk when the kernel fails to start and can boot again", async ({ page }) => {
+  await page.addInitScript(size => {
+    const create = URL.createObjectURL.bind(URL);
+    const revoke = URL.revokeObjectURL.bind(URL);
+    const disks = new Set<string>();
+    URL.createObjectURL = object => {
+      const url = create(object);
+      if (object instanceof Blob && object.size === size) {
+        disks.add(url);
+        document.documentElement.dataset.disks = String(disks.size);
+      }
+      return url;
+    };
+    URL.revokeObjectURL = url => {
+      if (disks.delete(url)) document.documentElement.dataset.disks = String(disks.size);
+      revoke(url);
+    };
+  }, ubuntu.size);
+
+  await page.route("**/*.wasm", route => route.fulfill({ status: 503 }));
+  await page.goto("/");
+  await expect(page.locator("footer .state")).toHaveText("Failed");
+  await expect(page.locator("html")).toHaveAttribute("data-disks", "0");
+
+  await page.unroute("**/*.wasm");
+  page.once("dialog", dialog => dialog.accept());
+  await page.getByRole("button", { name: "Restart workspace" }).click();
+  await expect(page.locator("footer .state")).toHaveText("Running");
+  await expect(page.locator("html")).toHaveAttribute("data-disks", "1");
+});

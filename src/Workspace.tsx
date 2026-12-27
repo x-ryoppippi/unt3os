@@ -118,7 +118,10 @@ export function Workspace(props: { name: string; image: Image; active: boolean; 
       void refresh();
       void shell();
     } catch (reason) {
-      if (!lifetime.signal.aborted) { fail(reason); setStatus("Failed"); }
+      if (lifetime.signal.aborted) return;
+      fail(reason);
+      setStatus("Failed");
+      lifetime.abort();
     }
   }
 

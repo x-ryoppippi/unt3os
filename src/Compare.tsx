@@ -28,6 +28,7 @@ export function Compare(props: { initial: string | undefined; close: () => void 
   let runController: AbortController | undefined;
   let disposed = false;
   const [script, setScript] = createSignal(props.initial ?? sample);
+  const [compared, setCompared] = createSignal<string>();
   const [results, setResults] = createSignal<Results>(freshResults());
   const [busy, setBusy] = createSignal(false);
   const [stopping, setStopping] = createSignal(false);
@@ -63,7 +64,9 @@ export function Compare(props: { initial: string | undefined; close: () => void 
     if (busy() || !script().trim() || size() > limit) return;
     const controller = new AbortController();
     const runSignal = AbortSignal.any([controller.signal, AbortSignal.timeout(120_000)]);
-    const input = encoder.encode(script());
+    const source = script();
+    setCompared(source);
+    const input = encoder.encode(source);
     runController = controller;
     setBusy(true);
     setStopping(false);
@@ -169,6 +172,9 @@ export function Compare(props: { initial: string | undefined; close: () => void 
       </div>
       <Show when={error()}><p role="alert" class="compare-error">{error()}</p></Show>
 
+      <Show when={compared() !== undefined && compared() !== script()}>
+        <p role="status" class="compare-error">Script changed. The results below belong to the previous script.</p>
+      </Show>
       <div class="compare-results" aria-live="polite">
         {(["ubuntu", "alpine"] as const).map(image => {
           const result = () => results()[image];

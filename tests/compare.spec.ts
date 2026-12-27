@@ -12,10 +12,17 @@ test("compares a script in two clean guests only after confirmation", async ({ p
     'echo private > /workspace/temporary.txt',
     'test "$ID" = ubuntu',
   ].join("\n"));
+  const editor = dialog.getByRole("textbox");
+  const original = await editor.inputValue();
   await dialog.getByRole("button", { name: "Run on both" }).click();
+  await editor.fill("echo changed");
+  await expect(dialog.getByRole("status")).toContainText("Script changed");
   await expect(dialog.locator('[data-state="finished"]')).toHaveCount(2, { timeout: 45_000 });
   await expect(dialog.locator(".compare-card").filter({ has: page.locator(".compare-success") })).toContainText("ubuntu:aarch64");
   await expect(dialog.locator(".compare-card").filter({ has: page.locator(".compare-failure") })).toContainText("alpine:aarch64");
+  await expect(dialog.getByRole("status")).toContainText("Script changed");
+  await editor.fill(original);
+  await expect(dialog.getByRole("status")).toHaveCount(0);
   await dialog.getByRole("button", { name: "Close comparison" }).click();
   await page.getByRole("button", { name: "Refresh files" }).click();
   await expect(page.locator(".file-list")).not.toContainText("temporary.txt");

@@ -135,7 +135,7 @@ export function Workspace(props: {
         await restoreScreen(terminal, restored);
         lifetime.signal.throwIfAborted();
       } else {
-        terminal.write(banner(guest.system, terminal.cols));
+        terminal.write(banner(guest.system, terminal.cols, terminal.rows));
       }
       void refresh();
       void shell();

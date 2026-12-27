@@ -44,7 +44,7 @@ export function Terminal(props: TerminalProps) {
       fontFamily:
         "'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
       fontSize: 14,
-      lineHeight: 1.35,
+      lineHeight: 1.22,
       screenReaderMode: true,
       scrollback: 10_000,
       theme: {

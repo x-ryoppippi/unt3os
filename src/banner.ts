@@ -1,34 +1,77 @@
-const logo = [
-  "            ##    ####            ",
-  "            ##       ##           ",
-  "#  #  ###  ####    ###   ###  ####",
-  "#  #  #  #  ##       ## #   # ##  ",
-  "#  #  #  #  ##       ## #   #   ##",
-  " ###  #  #   ##   ####   ###  ####",
-];
+const reset = "\x1b[0m";
+const rose = "\x1b[35m";
+const quiet = "\x1b[38;2;170;160;181m";
+const ink: Record<string, string> = {
+  l: "255;222;237", h: "255;190;221", p: "245;146;193", m: "201;92;148",
+  c: "158;62;112", d: "101;47;87", e: "70;38;68", b: "38;25;44", a: "124;219;173",
+};
 
-function wordmark(cols: number) {
-  if (cols < 45) return ["\x1b[1;38;2;194;173;255munt3os\x1b[0m"];
-  const space = cols < 70 ? " " : "  ";
-  return logo.map((line, i) => {
-    const fill = "\x1b[48;2;" + (209 - i * 11) + ";" + (194 - i * 12) + ";255m";
-    return line.trimEnd().replace(/#+| +/g, run => {
-      const width = space.repeat(run.length);
-      return run[0] === "#" ? fill + width + "\x1b[0m" : width;
-    });
+// A terminal cell is roughly twice as tall as it is wide. Use its background
+// for each pixel so font metrics never leave seams between rows.
+function paint(line: string) {
+  return line.replace(/(.)\1*/g, (run, key: string) => {
+    if (key === "+") return rose + "✦" + reset;
+    return key === " " ? run : "\x1b[48;2;" + ink[key] + "m" + " ".repeat(run.length) + reset;
   });
 }
 
-export function banner(system: string, cols: number) {
-  const accent = "\x1b[38;2;195;172;255m";
-  const compact = cols < 52;
-  return [
-    ...wordmark(cols), "",
-    "\x1b[1m" + (system.length > cols ? system.split(" · ")[0] : system) + "\x1b[0m",
-    "\x1b[38;2;151;158;177m" + (compact ? "No host mounts · Network off" : "Temporary guest  ·  No host mounts  ·  Network off") + "\x1b[0m",
-    "",
-    compact ? accent + "unt3os doctor\x1b[0m  Check tools" : "Try " + accent + "unt3os doctor\x1b[0m to check the guest tools.",
-    compact ? accent + "Repro lab\x1b[0m      Share a bug" : "Open " + accent + "Repro lab\x1b[0m to share a failing script.",
-    "",
-  ].join("\r\n") + "\r\n";
+const computer = [
+  "      hhhhhhhhhhhhhhhhhhhhhhhhhc",
+  "     lppbbbbbbbbbbbbbbbbbbbbbpmmc",
+  "  +  lpbbbbhhbbbbbhhhhhhhbbbbpmmd",
+  "     lpbbpppppppbbbbbbbpppbbbpccd",
+  "     lpbbbbppbbbbbbppppppbbbbpmmd",
+  "     lpbbbbppbbbbbbbbbbpppbbbpccd",
+  "     lpbbbbbpppppbpppppppbbbbpmmd",
+  "     lpcbbbbbbbbbbbbbbbbbbbbcpmmc",
+  "     hpppaappppppppddddddppppmmc  +",
+  "      mcccccccccccccccccccccddd",
+  "       eedddddddddddddddddddd",
+  "    hhphphphphphphphphphphphh",
+  "   hpmmpmmpppppppppppmmpmmppm",
+];
+
+const mini = [
+  "   hhhhhhhhhhhc",
+  "  lpbbbbbbbbbpmm",
+  "  lpbppbbbbbbpcc",
+  "  lpbbbppbbbbpmm",
+  "  lpbppbbhhhbpcd",
+  "  lpbbbbbbbbbpmm",
+  "  hpapppppddpmm",
+  "    ccccccccc",
+  " hphphphphphph",
+];
+
+const swatches = (width: number) => [41, 43, 42, 46, 104, 45, 105, 107]
+  .map(bg => "\x1b[" + bg + "m" + " ".repeat(width)).join("") + reset;
+const detail = (label: string, value: string) => rose + label.padEnd(10) + reset + value;
+
+export function banner(system: string, cols: number, rows: number) {
+  const [os = system, arch = "", kernel = ""] = system.split(" · ");
+  const local = "No host mounts · Network off";
+  const title = "\x1b[1;35mroot" + reset + "@\x1b[1;35munt3os" + reset;
+  const hint = rose + "Save machine" + reset + " to resume later.";
+  let lines: string[];
+  if (cols >= 78 && rows >= 19) {
+    const info = [
+      "", "", title, quiet + "─".repeat(12) + reset,
+      detail("OS", os + " · " + arch),
+      detail("Kernel", "Linux " + kernel),
+      detail("Runtime", "Unkernel · WebAssembly"),
+      detail("Shell", "Bash"),
+      detail("Access", local),
+      "", swatches(3),
+    ];
+    lines = computer.map((row, i) => paint(row.padEnd(38)) + (info[i] ?? ""));
+    lines.push("", rose + "Save machine" + reset + " stores your files and running processes in one " + rose + ".unt3os" + reset + " file.");
+  } else if (cols >= 36 && rows >= 16) {
+    const info = ["", title, os, "Linux " + kernel, arch + " · Bash", "Unkernel", "", swatches(2)];
+    lines = mini.map((row, i) => paint(row.padEnd(18)) + (info[i] ?? ""));
+    lines.push("", quiet + local + reset, hint);
+  } else {
+    lines = [title, cols >= system.length ? system : os, quiet + local + reset];
+    if (rows >= 12) lines.push("", hint);
+  }
+  return lines.join("\r\n") + "\r\n\r\n";
 }

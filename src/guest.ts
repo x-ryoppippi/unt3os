@@ -123,7 +123,7 @@ export async function createGuest(
         }
         return vm.spawn("/bin/bash", ["-i"], {
           ...workspace, cols, rows, signal, detachable: true,
-          env: { ...env, PS1: "\\[\\e[1;32m\\]\\w\\[\\e[0m\\] # ", TERM: "xterm-256color" },
+          env: { ...env, force_color_prompt: "yes", TERM: "xterm-256color" },
         });
       }),
     };

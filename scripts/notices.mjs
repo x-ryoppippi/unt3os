@@ -30,6 +30,7 @@ const unkernelMit = await required("node_modules/unkernel/LICENSE-MIT", "Unkerne
 const geistLicense = await required("node_modules/@fontsource-variable/geist/LICENSE", "Geist font licence text");
 const monoLicense = await required("node_modules/@fontsource-variable/jetbrains-mono/LICENSE", "JetBrains Mono font licence text");
 const buildScript = await required("scripts/ubuntu/build.sh", "Ubuntu guest build inputs");
+const images = JSON.parse(await required("scripts/images.json", "Ubuntu image pins"));
 const devkit = await required("scripts/devkit/packages.lock", "Ubuntu development package lock");
 const agentPackages = await required("scripts/devkit/agent.lock", "Agent PC package lock");
 const t3Licence = await required("scripts/devkit/t3os.LICENSE", "t3os licence");
@@ -40,9 +41,15 @@ if (!ubuntuImage || !/^ubuntu@sha256:[a-f0-9]{64}$/u.test(ubuntuImage)) {
   throw new Error("Ubuntu guest build must use a digest-pinned Docker image.");
 }
 
+function packageSection(profile, lock) {
+  return section(profile + " · additional Ubuntu packages",
+    "EROFS SHA-256: " + images[profile].sha256 + "\n\n" +
+    "Package, version, architecture, bytes, SHA-256, Ubuntu snapshot URL and cache filename.\n\n" + lock);
+}
+
 const sections = [
   "Third-party notices for " + app.name + "\n\n" +
-    "Generated from installed package licence files, the Vite bundle report and Unkernel's published notices. Do not edit dist/notices.txt directly. See THIRD-PARTY.md in the source repository for context.",
+    "Generated from installed package licence files, the Vite bundle report, Unkernel's published notices and pinned guest inputs. Do not edit dist/notices.txt directly. See THIRD-PARTY.md in the source repository for context.",
   section("Bundled JavaScript and CSS dependencies · Vite " + vite.version, bundleLicences),
   section("Unkernel " + unkernel.version + " · licences declared by package",
     "Source: " + unkernel.repository.url.replace(/^git\+/u, "").replace(/\.git$/u, "") + "\n\n" +
@@ -55,17 +62,21 @@ const sections = [
   section("Ubuntu guest image",
     "The guest root filesystem is derived from the ARM64 Ubuntu Docker Official Image pinned in scripts/ubuntu/build.sh:\n\n" +
     ubuntuImage + "\n\nImage project: https://hub.docker.com/_/ubuntu\n\n" +
-    "The Ubuntu base and its installed packages retain their respective upstream licences. This notice does not enumerate package-level licence texts from that root filesystem."),
-  section("Additional Ubuntu development packages",
-    "Package, version, architecture, bytes, SHA-256, Ubuntu snapshot URL and archive name.\n\n" + devkit),
-  section("Agent PC development packages", agentPackages),
-  section(opencode.name + " " + opencode.version, "Source: https://github.com/anomalyco/opencode/tree/v" +
-    opencode.version + "\n\n" + opencodeLicence),
-  section("t3os package selection", "Source: https://github.com/pingdotgg/t3os/tree/d40d76f0d684dceb67251a382da00bfffab57d78\n\n" + t3Licence),
+    "The base and added packages retain their own licences. Check /usr/share/doc/<package>/copyright. " +
+    "The following locks list additions extracted outside the base dpkg database. For source, use apt source <source-package>=<source-version> with matching Ubuntu deb-src indices. See scripts/devkit/resolve-agent.sh for the snapshot suites and components. Check base versions separately."),
+  packageSection("ubuntu", devkit),
+  packageSection("agent", agentPackages),
+  section("Optional CLI · " + opencode.name + " " + opencode.version + " · " + opencode.license,
+    "Served separately from both guest images.\n" +
+    "Archive: https://registry.npmjs.org/" + opencode.name + "/-/" + opencode.name.split("/").at(-1) + "-" + opencode.version + ".tgz\n" +
+    "Archive bytes: " + opencode.bytes + "\nIntegrity: " + opencode.integrity +
+    "\nArchive SHA-256: " + opencode.sha256 + "\npackage/bin/opencode SHA-256: " + opencode.binarySha256 +
+    "\nRelease source: https://github.com/anomalyco/opencode/tree/v" + opencode.version + "\n\n" + opencodeLicence),
+  section("t3os package selection · MIT", "Source: https://github.com/pingdotgg/t3os/blob/d40d76f0d684dceb67251a382da00bfffab57d78/stick/root/usr/local/lib/t3os/packages.sh\n\n" + t3Licence),
   section("Project guest init adaptation",
     "scripts/ubuntu/kw-init adapts the Unkernel Debian guest init at https://github.com/pithings/unkernel/blob/v0.3.0-261211-8c60aa6/guest/distro/debian/rootfs/usr/local/sbin/kw-init. The upstream file identifies Copyright (C) 2026 Pooya Parsa and SPDX-License-Identifier: GPL-2.0-or-later. See the GPL-2.0 text above and the pinned source for its licence header."),
   section("Prototype distribution status",
-    "This repository is currently a private prototype. Before a public release, verify and include any required package-level notices for the Ubuntu root filesystem, confirm all application source licences, and review the complete set of files served from the static output."),
+    "Private prototype. Before redistribution, confirm the project licence, review all served assets including embedded CLI dependencies, and collect any required notices, corresponding source, patches and build instructions."),
 ];
 const body = sections.join("\n");
 await mkdir(dirname(resolve(dist, "notices.txt")), { recursive: true });

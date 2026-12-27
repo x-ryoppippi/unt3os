@@ -17,7 +17,7 @@ Open an Ubuntu shell in a browser tab and give someone a link to a bug they can 
 
 ## Run locally
 
-Use Node.js 24+, pnpm 12.9, Docker with Linux ARM64 support and Nix with flakes enabled. The image builder uses Bash, `shasum` and pinned `erofs-utils`. It has been tested on Apple silicon. A clean build needs network access for dependencies and image inputs. Once the static files are built, visitors do not need those tools.
+Use Node.js 24+, pnpm 12.31, Docker with Linux ARM64 support and Nix with flakes enabled. The image builder uses Bash, `shasum` and pinned `erofs-utils`. It has been tested on Apple silicon. A clean build needs network access for dependencies and image inputs. Once the static files are built, visitors do not need those tools.
 
 ```sh
 pnpm install --frozen-lockfile

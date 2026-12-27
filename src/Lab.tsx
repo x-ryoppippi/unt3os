@@ -1,5 +1,5 @@
 import { createSignal, onSettled, Show } from "solid-js";
-import { ArrowLeft, Check, Copy, Download, FileInput, Link2, LoaderCircle, Play, Square, X } from "@lucide/solid";
+import { ArrowLeft, Check, Copy, Download, FileCode, FileInput, FileText, Info, Link2, LoaderCircle, Monitor, Play, Square, Terminal, X } from "@lucide/solid";
 import { decodeRepro, encodeRepro, parseRepro, serialiseRepro, type Repro } from "./repro";
 import { runRepro, type Run } from "./runRepro";
 import { forEditor, fromEditor, lineEnding } from "./lineEndings";
@@ -196,45 +196,48 @@ export default function Lab() {
         <button class="guide-link" aria-label="Open file" title="Open a repro JSON file" onClick={() => upload.click()}>
           <FileInput /><span>Open file</span>
         </button>
-        <button class="primary" aria-label="Share repro" disabled={!source()} onClick={() => void prepareLink()}>
+        <button class="guide-link lab-share" aria-label="Share repro" disabled={!source()} onClick={() => void prepareLink()}>
           <Link2 /><span>Share repro</span>
         </button>
       </header>
-      <div class="lab-body">
+      <main class="lab-body">
         <div class="lab-intro">
           <div>
             <h1>Reproduce a bug</h1>
-            <p>Run a script in fresh Ubuntu. Share the script and its input in one link.</p>
+            <p>Run a script in a fresh Ubuntu guest. Share the script and its input in one link.</p>
           </div>
-          <div class="lab-meta">Ubuntu 26.04 · ARM64 · No host mounts</div>
+          <div class="lab-meta"><Monitor aria-hidden="true" />Ubuntu 26.04 · ARM64 · No host mounts</div>
         </div>
         <Show when={error()}><div role="alert" class="alert">{error()} <Show when={!source()}><a href="/repro">Open example</a></Show></div></Show>
 
         <Show when={source()}>{value =>
           <>
             <div class="lab-notice">
-              {dirty()
-                ? "Edits stay in this tab. Share a new link or download the JSON to keep your changes."
-                : shared()
-                  ? replay()
-                    ? "You enabled automatic runs for this exact link in this tab."
-                    : "Shared code. Review the script and input before running it in a fresh guest."
-                  : "Example · Kai and kai count as two people. Change key = $0 to key = tolower($0) and run the check again."}
-              <Show when={fingerprint() && !dirty() && (result() || replay())}>
-                <label class="lab-replay">
-                  <input type="checkbox" checked={replay()} onChange={e => remember(e.currentTarget.checked)} />
-                  Run this exact link on reload in this tab
-                </label>
-              </Show>
-              <Show when={value().image !== ubuntu.sha256}>
-                <strong> This example used a different Ubuntu image. Runs here use the current version. Sharing preserves the original image reference.</strong>
-                <button class="lab-migrate" onClick={updateImage}>Use the current image for sharing</button>
-              </Show>
+              <Info aria-hidden="true" />
+              <div>
+                {dirty()
+                  ? "Edits stay in this tab. Share a new link or download the JSON to keep your changes."
+                  : shared()
+                    ? replay()
+                      ? "You enabled automatic runs for this exact link in this tab."
+                      : "Shared code. Review the script and input before running it in a fresh guest."
+                    : <><b>Example</b> Kai and kai count as two people. Change <code>key = $0</code> to <code>key = tolower($0)</code> and run the check again.</>}
+                <Show when={fingerprint() && !dirty() && (result() || replay())}>
+                  <label class="lab-replay">
+                    <input type="checkbox" checked={replay()} onChange={e => remember(e.currentTarget.checked)} />
+                    Run this exact link on reload in this tab
+                  </label>
+                </Show>
+                <Show when={value().image !== ubuntu.sha256}>
+                  <strong> This example used a different Ubuntu image. Runs here use the current version. Sharing preserves the original image reference.</strong>
+                  <button class="lab-migrate" onClick={updateImage}>Use the current image for sharing</button>
+                </Show>
+              </div>
             </div>
             <div class="lab-grid">
               <section class="lab-source" aria-label="Reproduction files">
                 <div class="lab-heading">
-                  <label for="script">run.sh</label><Show when={ending("script") === "\r\n"}><span>CRLF</span></Show>
+                  <FileCode aria-hidden="true" /><label for="script">run.sh</label><Show when={ending("script") === "\r\n"}><span>CRLF</span></Show>
                   <div class="spacer" />
                   <Show when={busy()} fallback={
                     <button class="primary" disabled={!value().script.trim()} onClick={run}><Play />Run in Ubuntu</button>
@@ -244,19 +247,19 @@ export default function Lab() {
                 </div>
                 <textarea id="script" spellcheck={false} autocomplete="off" autocapitalize="off" autocorrect="off" wrap="off"
                   value={forEditor(value().script)} onInput={e => edit("script", e.currentTarget.value)} />
-                <label class="lab-heading" for="input">input.txt<Show when={ending("input") === "\r\n"}> · CRLF</Show></label>
+                <label class="lab-heading" for="input"><FileText aria-hidden="true" />input.txt<Show when={ending("input") === "\r\n"}> · CRLF</Show></label>
                 <textarea id="input" spellcheck={false} autocomplete="off" autocapitalize="off" autocorrect="off"
                   value={forEditor(value().input)} onInput={e => edit("input", e.currentTarget.value)} />
               </section>
               <section class="lab-result" aria-label="Run result">
                 <div class="lab-heading" aria-live="polite">
-                  Output
+                  <Terminal aria-hidden="true" />Output
                   <div class="spacer" />
-                  <Show when={busy()}><LoaderCircle />{status()}</Show>
+                  <Show when={busy()}><LoaderCircle aria-hidden="true" /><span>{status()}</span></Show>
                   <Show when={result()}>{run =>
                     <>
                       <Show when={stale()}><span>Source changed</span></Show>
-                      <span class={run().exitCode === 0 ? "ok" : "error"}>Exit {run().exitCode ?? "unknown"}</span>
+                      <span class={run().exitCode === 0 ? "lab-exit ok" : "lab-exit error"}>Exit {run().exitCode ?? "unknown"}</span>
                     </>
                   }</Show>
                 </div>
@@ -270,7 +273,7 @@ export default function Lab() {
                   <>
                     <pre>{run().stdout || (!run().stderr ? "(no output)" : "")}<span class="error">{run().stderr}</span></pre>
                     <Show when={run().files.length > 0}>
-                      <div class="lab-heading generated">Created · {run().files.join(", ")}</div>
+                      <div class="lab-heading generated"><FileText aria-hidden="true" />Created <span>{run().files.join(", ")}</span></div>
                     </Show>
                     <Show when={run().warning}><p class="lab-warning">{run().warning}</p></Show>
                     <Show when={run().preview}>{html => <GuestFrame html={html()} />}</Show>
@@ -281,7 +284,7 @@ export default function Lab() {
             <p class="lab-note">The guest stops after each run. Keep scripts self-contained. No guest internet, 15 seconds per script, up to 32 KiB of output.</p>
           </>
         }</Show>
-      </div>
+      </main>
       <dialog ref={share} aria-label="Share repro">
         <div class="dialog-heading">
           <h2>Share repro</h2>

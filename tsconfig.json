@@ -8,6 +8,7 @@
     "jsxImportSource": "@solidjs/web",
     "types": ["vite/client", "node"],
     "allowImportingTsExtensions": true,
+    "allowJs": true,
     "verbatimModuleSyntax": true,
     "noEmit": true,
     "strict": true,

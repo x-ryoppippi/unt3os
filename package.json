@@ -7,13 +7,18 @@
     "node": ">=24"
   },
   "scripts": {
-    "assets": "node scripts/assets.mjs",
+    "image": "bash scripts/ubuntu/build.sh && node scripts/pack.mjs",
+    "assets": "node scripts/assets.mjs && (test -f .cache/ubuntu/ubuntu.erofs || bash scripts/ubuntu/build.sh) && node scripts/pack.mjs",
     "dev": "pnpm assets && vite",
     "check": "tsc --noEmit",
-    "build": "pnpm assets && pnpm check && vite build",
-    "preview": "wrangler dev --local",
-    "deploy": "pnpm build && wrangler deploy",
-    "test": "playwright test"
+    "build": "pnpm assets && pnpm check && vite build && node scripts/delivery.mjs && node scripts/notices.mjs",
+    "preview": "wrangler dev --local --ip 127.0.0.1",
+    "test:unit": "node --test tests/*.test.ts tests/*.test.mjs",
+    "test:browser": "playwright test",
+    "test:webmcp": "TEST_WEBMCP=1 playwright test tests/webmcp.spec.ts",
+    "test": "pnpm run test:unit && pnpm build && pnpm run test:browser",
+    "deploy:check": "wrangler deploy --dry-run",
+    "deploy": "pnpm build && wrangler deploy"
   },
   "dependencies": {
     "@fontsource-variable/geist": "6.0.0",

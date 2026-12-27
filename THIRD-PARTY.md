@@ -19,7 +19,7 @@ A production build generates dist/notices.txt. It incorporates the dependency li
 
 ## Bundled UI
 
-The code editors use [Pierre Highlights](https://diffs.com/highlights) under Apache-2.0. The app bundles the selected WebAssembly lexers with the highlighting module. Its licence is included in the Vite report.
+The code editors use [Pierre Highlights](https://diffs.com/highlights) under Apache-2.0. Each WebAssembly lexer ships as a separate static asset. The Vite report includes the licence.
 
 Vite's build.license output provides the licences for bundled dependencies. The build appends that report to the runtime notice. Geist Variable and JetBrains Mono Variable are distributed by Fontsource under SIL Open Font License 1.1. Their copyright lines and licence texts are included separately in dist/notices.txt.
 

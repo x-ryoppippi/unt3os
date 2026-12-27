@@ -156,7 +156,7 @@ export function Compare(props: { initial: string | undefined; close: () => void 
         id="compare-script"
         class="compare-editor"
         label="Script to run in both guests"
-        language="sh"
+        filename="run.sh"
         value={forEditor(script())}
         onInput={text => setScript(fromEditor(text, ending))}
       />

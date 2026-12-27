@@ -352,7 +352,7 @@ export function Workspace(props: {
         </div>
         <Show when={editing() && doc()}>{current =>
           <CodeEditor inputRef={node => { editor = node; }} label="File contents" class="editor" readonly={busy()}
-            language={current().name.split(".").at(-1)?.toLowerCase() ?? ""} value={forEditor(current().text)}
+            filename={current().name} value={forEditor(current().text)}
             onInput={text => setDoc(file => file && { ...file, text: fromEditor(text, file.ending) })} />
         }</Show>
         <Show when={result()}>{task =>

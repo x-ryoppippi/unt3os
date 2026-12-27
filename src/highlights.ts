@@ -1,12 +1,4 @@
-import { createHighlighter, type Theme } from "@pierre/highlights/core";
-import css from "@pierre/highlights/langs/css";
-import diff from "@pierre/highlights/langs/diff";
-import html from "@pierre/highlights/langs/html";
-import json from "@pierre/highlights/langs/json";
-import markdown from "@pierre/highlights/langs/markdown";
-import python from "@pierre/highlights/langs/python";
-import shell from "@pierre/highlights/langs/shellscript";
-import typescript from "@pierre/highlights/langs/typescript";
+import { createHighlighter, type Language, type Theme, type ThemedToken } from "@pierre/highlights/core";
 
 const theme = {
   name: "unt3os",
@@ -36,8 +28,6 @@ const theme = {
   },
 } satisfies Theme;
 
-const langs = [shell, python, json, markdown, html, css, typescript, diff];
-const highlighter = await createHighlighter({ langs, themes: [theme] });
 const groups = new Map<string, Highlight>();
 const sheet = new CSSStyleSheet();
 for (const colour of new Set(Object.values(theme.style.syntax))) {
@@ -54,12 +44,15 @@ export type CodeArea = HTMLTextAreaElement & {
   createValueRange(start: number, end: number): ValueRange;
 };
 
-export function highlight(area: CodeArea, text: string, lang: string) {
-  if (text.length > 32 * 1024 || !text.isWellFormed()) return;
-  if (!langs.some(language => Object.hasOwn(language.aliases, lang))) return;
-  const { tokens } = highlighter.codeToTokens(text, {
-    lang, theme, tokenizeMaxLineLength: 4096,
-  });
+export async function createPainter(lexer: Language) {
+  const highlighter = await createHighlighter({ langs: [lexer], themes: [theme] });
+  return (area: CodeArea, text: string, lang: string) => {
+    const { tokens } = highlighter.codeToTokens(text, { lang, theme, tokenizeMaxLineLength: 4096 });
+    return paint(area, tokens);
+  };
+}
+
+function paint(area: CodeArea, tokens: ThemedToken[][]) {
   // Thousands of live ranges make every textarea edit expensive, even outside the viewport.
   if (tokens.reduce((count, line) => count + line.length, 0) > 1500) return;
 

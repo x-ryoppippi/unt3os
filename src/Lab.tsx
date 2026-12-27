@@ -246,7 +246,7 @@ export default function Lab() {
                     <button class="lab-stop" onClick={() => job?.abort()}><Square />Stop</button>
                   </Show>
                 </div>
-                <CodeEditor id="script" language="sh" wrap="off" value={forEditor(value().script)} onInput={text => edit("script", text)} />
+                <CodeEditor id="script" filename="run.sh" wrap="off" value={forEditor(value().script)} onInput={text => edit("script", text)} />
                 <label class="lab-heading" for="input"><FileText aria-hidden="true" />input.txt<Show when={ending("input") === "\r\n"}> · CRLF</Show></label>
                 <textarea id="input" spellcheck={false} autocomplete="off" autocapitalize="off" autocorrect="off"
                   value={forEditor(value().input)} onInput={e => edit("input", e.currentTarget.value)} />

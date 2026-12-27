@@ -1,8 +1,9 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type Route } from "@playwright/test";
 import { decodeRepro, encodeRepro } from "../src/repro";
 import images from "../scripts/images.json" with { type: "json" };
 
 const script = '# 🍇\r\necho "<b>unt3os</b>"\r\n';
+const syntaxModule = /\/highlights[.-]/;
 
 function rangeCount(page: Page) {
   return page.evaluate(() => {
@@ -57,6 +58,25 @@ test("a dense script stays editable without thousands of live text ranges", asyn
   await expect.poll(count).toBeGreaterThan(0);
 });
 
+test("skips oversized and malformed drafts and resumes on valid edits", async ({ page }) => {
+  const editor = await openScript(page);
+  const count = () => rangeCount(page);
+  await expect.poll(count).toBeGreaterThan(0);
+  const large = "echo start\n" + "#".repeat(32 * 1024);
+  await editor.fill(large);
+  await expect.poll(count).toBe(0);
+  await expect(editor).toHaveValue(large);
+  await editor.fill("echo restored");
+  await expect.poll(count).toBeGreaterThan(0);
+  await editor.evaluate((area: HTMLTextAreaElement) => {
+    area.value = "echo \ud800";
+    area.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await expect.poll(count).toBe(0);
+  await editor.fill("echo 🍇");
+  await expect.poll(count).toBeGreaterThan(0);
+});
+
 test("still edits and shares plain text when native value ranges are unavailable", async ({ page }) => {
   await page.addInitScript(() => Object.defineProperty(HTMLTextAreaElement.prototype, "createValueRange", { value: undefined }));
   const editor = await openScript(page);
@@ -67,12 +87,20 @@ test("still edits and shares plain text when native value ranges are unavailable
 });
 
 test("comparison and file editors release only their own highlights", async ({ page }) => {
+  const pending = Promise.withResolvers<Route>();
+  await page.route(syntaxModule, route => pending.resolve(route), { times: 1 });
   await page.goto("/");
   await expect(page.locator("footer .state")).toHaveText("Running");
   const count = () => rangeCount(page);
   await page.locator(".file-list").getByRole("button", { name: /hello\.sh/ }).click();
   const editor = page.getByRole("textbox", { name: "File contents" });
   await expect(editor).toBeFocused();
+  const request = await pending.promise;
+  const terminal = page.getByRole("button", { name: "Terminal", exact: true });
+  await terminal.click();
+  await expect(editor).toHaveCount(0);
+  await request.continue();
+  await page.locator(".file-list").getByRole("button", { name: /hello\.sh/ }).click();
   await expect.poll(count).toBeGreaterThan(0);
   const original = await count();
   await page.getByRole("button", { name: "Compare this script" }).click();
@@ -82,15 +110,24 @@ test("comparison and file editors release only their own highlights", async ({ p
   await dialog.getByRole("textbox").fill("echo temporary");
   await dialog.getByRole("button", { name: "Close comparison" }).click();
   await expect.poll(count).toBe(original);
-  await page.getByRole("button", { name: "Terminal", exact: true }).click();
+  await terminal.click();
   await expect.poll(count).toBe(0);
 });
 
-test("renders HTML as source and keeps unrecognised files plain", async ({ page }) => {
+test("loads syntax only for supported files and treats HTML as source", async ({ page }) => {
+  const downloads: string[] = [];
+  page.on("request", request => {
+    if (syntaxModule.test(new URL(request.url()).pathname)) downloads.push(request.url());
+  });
   await page.goto("/");
   await expect(page.locator("footer .state")).toHaveText("Running");
   const contents = page.getByRole("textbox", { name: "File contents" });
-  for (const name of ["demo.HTML", "example.txt"]) {
+  for (const { name, coloured, loaded } of [
+    { name: "example.txt", coloured: false, loaded: false },
+    { name: "sh", coloured: false, loaded: false },
+    { name: "demo.HTML", coloured: true, loaded: true },
+    { name: "notes.txt", coloured: false, loaded: true },
+  ]) {
     await page.getByRole("button", { name: "New file", exact: true }).click();
     await page.getByRole("textbox", { name: "File name in /workspace" }).fill(name);
     await page.getByRole("button", { name: "Create file" }).click();
@@ -99,7 +136,7 @@ test("renders HTML as source and keeps unrecognised files plain", async ({ page 
     await page.getByRole("button", { name: "Save file", exact: true }).click();
     await expect(contents).toHaveValue(text);
     await expect(page.getByRole("heading", { name: "Hello" })).toHaveCount(0);
-    if (name.endsWith(".HTML")) await expect.poll(() => rangeCount(page)).toBeGreaterThan(0);
-    else await expect.poll(() => rangeCount(page)).toBe(0);
+    await expect.poll(async () => (await rangeCount(page)) > 0).toBe(coloured);
+    expect(downloads.length > 0).toBe(loaded);
   }
 });

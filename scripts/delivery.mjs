@@ -1,3 +1,4 @@
+import pins from "./images.json" with { type: "json" };
 import { createHash } from "node:crypto";
 import { lstat, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
@@ -6,11 +7,7 @@ import { fileURLToPath } from "node:url";
 const IMAGE_ORIGIN_ENV = "UNT3OS_IMAGE_ORIGIN";
 const MANIFEST_PATH = [".cache", "ubuntu", "manifest.json"];
 const IMAGE_DIRECTORY = [".cache", "images"];
-export const PINNED_ALPINE = Object.freeze({
-  name: "alpine-562fe590.erofs",
-  sha256: "562fe5903b78ff621cb06ba89c16a07a62eb951fbbad3a2873975a09541c28bc",
-  size: 4_046_848,
-});
+export const PINNED_ALPINE = Object.freeze(pins.alpine);
 
 function sha256(bytes) {
   return createHash("sha256").update(bytes).digest("hex");

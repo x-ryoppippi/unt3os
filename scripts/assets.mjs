@@ -1,13 +1,12 @@
+import pins from "./images.json" with { type: "json" };
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const release = "v0.3.0-261211-8c60aa6";
+const { release, sha256: checksum, size, name } = pins.alpine;
 const url = `https://github.com/pithings/unkernel/releases/download/${release}/alpine.erofs`;
-const checksum = "562fe5903b78ff621cb06ba89c16a07a62eb951fbbad3a2873975a09541c28bc";
-const size = 4_046_848;
-const output = new URL(`../.cache/images/alpine-${checksum.slice(0, 8)}.erofs`, import.meta.url);
+const output = new URL("../.cache/images/" + name, import.meta.url);
 const outputPath = fileURLToPath(output);
 const check = process.argv.includes("--check");
 

@@ -1,4 +1,5 @@
 import type { HttpDiskSpec } from "unkernel/web";
+import pins from "../scripts/images.json";
 import ubuntu from "../.cache/ubuntu/manifest.json";
 import type { Image } from "./guest";
 
@@ -7,17 +8,14 @@ const imageRoot = __IMAGE_ORIGIN__
   ? __IMAGE_ORIGIN__ + "/" + ubuntu.sha256 + "/runtime/"
   : import.meta.env.DEV ? "/.cache/images/" : "/runtime/";
 
-const alpine = {
-  size: 4_046_848,
-  sha256: "562fe5903b78ff621cb06ba89c16a07a62eb951fbbad3a2873975a09541c28bc",
-};
+const { alpine } = pins;
 
 export async function loadDisk(image: Image, signal: AbortSignal, progress: (percent: number) => void): Promise<HttpDiskSpec> {
   const blocks = image === "ubuntu" ? ubuntu.chunks : [alpine];
   const size = image === "ubuntu" ? ubuntu.size : alpine.size;
   let loaded = 0;
   const parts = await Promise.all(blocks.map(async block => {
-    const name = image === "ubuntu" ? block.sha256 + ".bin" : "alpine-562fe590.erofs";
+    const name = image === "ubuntu" ? block.sha256 + ".bin" : alpine.name;
     const digest = Uint8Array.fromHex(block.sha256);
     const response = await fetch(imageRoot + name, {
       signal,

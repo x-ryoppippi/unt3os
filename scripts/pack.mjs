@@ -1,3 +1,4 @@
+import pins from "./images.json" with { type: "json" };
 import { createHash, randomUUID } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
@@ -49,7 +50,7 @@ async function writeManifest(path, manifest) {
   }
 }
 
-export async function packImage(inputPath, { outputDir = DEFAULT_OUTPUT_DIR, manifestPath = join(outputDir, "ubuntu.json") } = {}) {
+export async function packImage(inputPath, { expected, outputDir = DEFAULT_OUTPUT_DIR, manifestPath = join(outputDir, "ubuntu.json") } = {}) {
   const input = resolve(inputPath);
   const output = resolve(outputDir);
   const manifestFile = resolve(manifestPath);
@@ -93,6 +94,9 @@ export async function packImage(inputPath, { outputDir = DEFAULT_OUTPUT_DIR, man
     chunks,
   };
 
+  if (expected && digest !== expected) {
+    throw new Error("Unexpected Ubuntu digest " + digest + ". Rebuild with pnpm image and verify build inputs.");
+  }
   await writeManifest(manifestFile, manifest);
   return manifest;
 }
@@ -100,11 +104,7 @@ export async function packImage(inputPath, { outputDir = DEFAULT_OUTPUT_DIR, man
 const invokedPath = process.argv[1] ? resolve(process.argv[1]) : "";
 const thisPath = fileURLToPath(import.meta.url);
 if (invokedPath === thisPath) {
-  const input = process.argv[2] ?? DEFAULT_INPUT;
-  const manifest = await packImage(input, { manifestPath: ".cache/ubuntu/manifest.json" });
-  if (input === DEFAULT_INPUT && manifest.sha256 !== "45c4036e2b18e37ea767b178f712cfeb1a81d2ed8ed45ee8f0e9daaa3480fc9e") {
-    throw new Error("Unexpected Ubuntu digest " + manifest.sha256 + ". Rebuild with pnpm image and verify build inputs.");
-  }
+  const manifest = await packImage(DEFAULT_INPUT, { expected: pins.ubuntu.sha256, manifestPath: ".cache/ubuntu/manifest.json" });
   process.stdout.write(`Packed ${manifest.size} bytes into ${manifest.chunks.length} chunks\n`);
   process.stdout.write(`${manifest.sha256}\n`);
 }

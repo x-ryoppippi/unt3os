@@ -1,0 +1,37 @@
+{
+  "name": "unt3os",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.9.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "assets": "node scripts/assets.mjs",
+    "dev": "pnpm assets && vite",
+    "check": "tsc --noEmit",
+    "build": "pnpm assets && pnpm check && vite build",
+    "preview": "wrangler dev --local",
+    "deploy": "pnpm build && wrangler deploy",
+    "test": "playwright test"
+  },
+  "dependencies": {
+    "@fontsource-variable/geist": "6.0.0",
+    "@fontsource-variable/jetbrains-mono": "6.0.0",
+    "@lucide/solid": "1.96.0",
+    "@solidjs/web": "2.0.6",
+    "@tanstack/solid-router": "2.0.0-rc.12",
+    "@xterm/addon-fit": "0.11.0",
+    "@xterm/xterm": "6.0.0",
+    "solid-js": "2.0.6",
+    "unkernel": "0.3.0-261211-8c60aa6"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "@solidjs/vite-plugin": "3.0.1",
+    "@types/node": "24.19.5",
+    "typescript": "7.1.2",
+    "vite": "8.4.6",
+    "wrangler": "4.177.0"
+  }
+}

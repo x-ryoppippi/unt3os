@@ -1,0 +1,10 @@
+node_modules/
+dist/
+public/runtime/
+.wrangler/
+test-results/
+playwright-report/
+.env
+.env.*
+.dev.vars*
+.DS_Store

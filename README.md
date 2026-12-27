@@ -6,9 +6,15 @@ Open an Ubuntu shell in a browser tab, download a running workspace as a file, o
 
 **Try a live snapshot.** [Start the app](#run-locally), open [the workbench](http://127.0.0.1:5213/) and run `unt3os demo`. Choose **Duplicate** at the prompt. Type `fix` in the copy, switch back using the workspace name and type `keep` in the original. The same process ID now shows a passing and a failing check.
 
+## What is t3os?
+
+[t3os](https://github.com/pingdotgg/t3os) turns a spare PC into a dedicated Ubuntu 26.04 machine for coding agents. An agent can install a missing tool without waiting for someone to type a sudo password. Each session can use its own screen, so two agents can test a UI without fighting over the mouse. The [design notes](https://github.com/pingdotgg/t3os/blob/main/docs/why.md) explain how the machine recovers from a crash and why private files belong elsewhere.
+
 ## Why run this in a tab?
 
-[t3os](https://github.com/pingdotgg/t3os) gives coding agents an Ubuntu machine of their own. Its [design notes](https://github.com/pingdotgg/t3os/blob/main/docs/why.md) describe unattended jobs, consistent tools, passwordless administration and a separate screen for each agent. unt3os adapts that model to short tasks using [Unkernel](https://github.com/pithings/unkernel). Each workspace gets an ARM64 Linux guest in a browser Web Worker. The project uses its own userland build and browser UI. It does not boot the upstream x86 installer or bundle T3 Code.
+Imagine an agent reports that your release script picks v1.9 over v1.10. With unt3os it can give you a link to the failing check. Read the script, run it in Ubuntu, add `-V` to `sort` and send back a passing link. The original link still reproduces the bug. You can check the result without access to the agent's PC.
+
+unt3os is an independent browser project inspired by t3os. [Unkernel](https://github.com/pithings/unkernel) runs our ARM64 Ubuntu build in a Web Worker. The upstream t3os installer and T3 Code are separate. The workbench gives you root inside the guest, with no host mounts or guest internet access.
 
 | Task | Where it fits |
 | --- | --- |

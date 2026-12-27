@@ -8,7 +8,7 @@ const usage = "Usage: pnpm repro [--origin https://example.org] [--json] run.sh 
 async function text(path) {
   const info = await lstat(path);
   if (!info.isFile() || info.size > 24 * 1024) throw new Error("Choose a regular file of at most 24 KiB.");
-  return new TextDecoder("utf-8", { fatal: true }).decode(await readFile(path));
+  return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(await readFile(path));
 }
 
 async function main() {
@@ -35,7 +35,8 @@ async function main() {
     script: await text(script),
     input: input ? await text(input) : "",
   };
-  console.log(values.json ? serialiseRepro(data) : base.origin + "/repro" + await encodeRepro(data));
+  if (values.json) process.stdout.write(serialiseRepro(data));
+  else console.log(base.origin + "/repro" + await encodeRepro(data));
 }
 
 main().catch(reason => {

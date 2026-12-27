@@ -66,3 +66,33 @@ test("rejects damaged compression, large files and aborted reads", async () => {
   await assert.rejects(openSnapshot(new Oversized()), /too large/iu);
   await assert.rejects(openSnapshot(file, AbortSignal.abort()), { name: "AbortError" });
 });
+
+test("supports only the configured guest sizes and checks each page against the actual size", async () => {
+  const memoryBytes = 384 * 1024 * 1024;
+  const state = await openSnapshot(packed({ memoryBytes }, [6143]));
+  assert.equal(state.memory.length, memoryBytes);
+  assert.equal(state.memory[memoryBytes - 65536], 42);
+  const file = await snapshotFile(state);
+  assert.ok(file.size < 1024);
+  await assert.rejects(openSnapshot(packed({ memoryBytes }, [6144])), /invalid/iu);
+  await assert.rejects(openSnapshot(packed({ memoryBytes: 320 * 1024 * 1024 })), /incompatible/iu);
+});
+
+test("checks the binary signature and admits only the expected terminal device", async () => {
+  await assert.rejects(openSnapshot(new Blob([gzipSync(Buffer.alloc(16, 255))])), /invalid/iu);
+  const vsock = { ...header.devices.vsock, mounts: {} };
+  await assert.rejects(openSnapshot(packed({ devices: { vsock } })), /incompatible/iu);
+});
+
+test("stops at a repeated page even when the rest of the stream has not arrived", async () => {
+  const raw = gunzipSync(new Uint8Array(await packed({ chunks: 8192 }, [1, 1]).arrayBuffer()));
+  const prefix = raw.subarray(0, 12 + raw.readUInt32LE(8) + 65540 + 4);
+  const partial = gzipSync(prefix);
+  const stream = new ReadableStream<Uint8Array<ArrayBuffer>>({
+    start(controller) { controller.enqueue(new Uint8Array(partial)); },
+  });
+  class PendingFile extends Blob {
+    override stream() { return stream; }
+  }
+  await assert.rejects(openSnapshot(new PendingFile(), AbortSignal.timeout(2000)), /invalid/iu);
+});

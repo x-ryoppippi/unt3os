@@ -1,4 +1,4 @@
-import { memoryMiB } from "./snapshot";
+import { memoryMiB, memoryFallbackMiB } from "./snapshot";
 import { loadDisk } from "./images";
 import kernelUrl from "unkernel/unkernel.wasm?url";
 import type { ExecOptions, ExecResult, KernelSnapshot, Pty, WorkerKernel } from "unkernel/web";
@@ -70,6 +70,7 @@ export async function createGuest(
     kernelFetch: { cache: "default" },
     distro,
     memoryMiB,
+    memoryFallbackMiB,
     ...(typeof contents === "object" ? { restore: contents, transferRestore: true } : {}),
     signal,
   });

@@ -36,10 +36,11 @@ export function Terminal(props: TerminalProps) {
   let host!: HTMLDivElement;
 
   onSettled(() => {
+    const palette = getComputedStyle(host);
     const terminal = new XTerm({
       allowProposedApi: false,
       cursorBlink: true,
-      cursorStyle: "bar",
+      cursorStyle: "block",
       fontFamily:
         "'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
       fontSize: 14,
@@ -47,26 +48,26 @@ export function Terminal(props: TerminalProps) {
       screenReaderMode: true,
       scrollback: 10_000,
       theme: {
-        background: "#101216",
-        black: "#101216",
+        background: palette.backgroundColor,
+        black: palette.backgroundColor,
         brightBlack: "#69727f",
         brightBlue: "#8dbbff",
         brightCyan: "#82d9e8",
         brightGreen: "#8fe6b2",
-        brightMagenta: "#d6adff",
+        brightMagenta: "#ffc6e7",
         brightRed: "#ff8c8c",
         brightWhite: "#ffffff",
         brightYellow: "#f3d27a",
-        cursor: "#8fe6b2",
-        cursorAccent: "#101216",
+        cursor: palette.getPropertyValue("--active").trim(),
+        cursorAccent: palette.backgroundColor,
         cyan: "#70c6d6",
-        foreground: "#e1e5eb",
-        green: "#8fe6b2",
-        magenta: "#c79af5",
+        foreground: "#eee9f2",
+        green: "#7cdbad",
+        magenta: "#f59eca",
         red: "#f17878",
-        selectionBackground: "#344450",
-        selectionInactiveBackground: "#29323b",
-        white: "#e1e5eb",
+        selectionBackground: "#59334e",
+        selectionInactiveBackground: "#402c3a",
+        white: "#eee9f2",
         yellow: "#e7c56f",
       },
     });

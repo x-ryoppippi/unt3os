@@ -2,7 +2,9 @@
 
 Open an Ubuntu shell in a browser tab, download a running workspace as a file, or give someone a link to a bug they can reproduce. No account, Linux install or hosted execution service is needed to use a deployed copy.
 
-**Start with [Repro lab](http://127.0.0.1:5213/repro)** after starting the local server below. The bundled example counts `Kai` and `kai` twice. Change `key = $0` to `key = tolower($0)`, run it again and watch the exit status and HTML report change together.
+![The unt3os workbench with its Ubuntu terminal, file explorer and machine controls](docs/workbench.png)
+
+**Try a live snapshot.** [Start the app](#run-locally), open [the workbench](http://127.0.0.1:5213/) and run `unt3os demo`. Choose **Duplicate** at the prompt. Type `fix` in the copy, switch back using the workspace name and type `keep` in the original. The same process ID now shows a passing and a failing check.
 
 ## Why run this in a tab?
 
@@ -12,8 +14,8 @@ Open an Ubuntu shell in a browser tab, download a running workspace as a file, o
 | --- | --- |
 | Hand a small regression to someone reading an issue | **Repro lab** shares a script, input and image identity. The recipient needs only a compatible browser. |
 | Try an agent's shell commands without sharing a home directory | **Workbench** opens a temporary root shell, a file editor and a sandboxed view of HTML generated inside the guest. |
-| Try two fixes from the same running process | **Snapshots** can duplicate a guest or save it locally to resume later. |
-| Check shell portability | **Compare** runs one script under Dash and Bash in separate Ubuntu guests and shows both outputs and exit statuses. |
+| Try two fixes from the same running process | **Duplicate** continues from the same point in an independent guest. **Save machine** lets you return to that point later. |
+| Check shell portability | **More actions → Compare shells** runs one script under Dash and Bash in separate Ubuntu guests and shows both outputs and exit statuses. |
 | Keep a checkout alive overnight, sign in to cloud services, use hardware or run a full desktop | A dedicated t3os machine or a persistent VM such as UTM is a better fit. Tabs can be suspended or closed. |
 
 ## Run locally
@@ -51,23 +53,25 @@ The check should fail. Inspect the changed line, restore the greeting in the edi
 
 ## Keep a running workspace
 
-Use **Snapshots** in the header before trying a fix or handing the shell to an agent. To see what a snapshot preserves, run this command and leave it waiting for input.
+In the demo, plain `sort` picks `v1.9` as the latest release. Choosing `fix` uses `sort -V` and selects `v1.10`. Everything happens inside the guest. To see the same mechanism in your own shell, run these commands and leave the terminal waiting for input.
 
 ```sh
 attempt=7
 read -r answer && printf 'Attempt %s chose %s\n' "$attempt" "$answer"
 ```
 
-Choose **Duplicate workspace** and type `copy` in the new terminal. Switch back to the original and type `original`. Each shell finishes the same pending read with its own answer. Both still have the unexported variable `attempt`. You can try two different fixes from that point without repeating the setup.
+Choose **Duplicate** and type `copy` in the new terminal. Switch back to the original and type `original`. Each shell finishes the same pending read with its own answer. Both still have the unexported variable `attempt`. You can try two different fixes from that point without repeating the setup.
 
-- **Download snapshot** saves the guest as a compressed `.unt3os` file. The original keeps running. Save editor changes first and leave the terminal open.
-- **Open snapshot** lets you pick a file. Check its source before choosing **Open workspace**. The app resumes the guest in a new workspace, leaving the current one intact. Open the same file again to return to that point. **Restart** always starts fresh.
+- **Save machine → Download snapshot** saves the guest as a compressed `.unt3os` file. The original keeps running. Save editor changes first and leave the terminal open.
+- **Open** lets you pick a file. Check its source before choosing **Open workspace**. The app resumes the guest in a new workspace, leaving the current one intact. Open the same file again to return to that point. **Restart** always starts fresh.
 - The file contains guest memory, running processes and changes to the filesystem. It also saves a bounded copy of the terminal screen with up to 50 lines of scrollback. A very large display can lose scrollback or reopen blank. Browser controls, previews, editor tabs and WebMCP permissions stay outside the file. Reconnecting an agent requires your approval.
 - The app uses gzip around Unkernel’s sparse snapshot format. It reuses the verified read-only Ubuntu image from the browser cache or fetches its static chunks. Restoring requires the same kernel build and Ubuntu image. Keep a separate copy of important source files across app upgrades.
 
 **Keep snapshots private.** The app never uploads them. Git ignores local `*.unt3os` files in this repository. The files are unencrypted and can include credentials, terminal history and data left in memory. Opening a snapshot resumes code as guest root. Only open files from a trusted source. Use **Repro lab** for public bug reports.
 
 ## Give a reviewer a reproducible example
+
+The bundled [Repro lab](http://127.0.0.1:5213/repro) example counts `Kai` and `kai` twice. Change `key = $0` to `key = tolower($0)`, run it again and watch the exit status and HTML report change together. For your own bug, follow these steps.
 
 1. Open **Repro lab**. Put the smallest shell script that shows the issue in `run.sh`, and any fixture it needs in `input.txt`. Both are UTF-8 text. Imported LF and CRLF files keep their original line endings. Mixed endings and lone carriage returns are rejected.
 2. Choose **Run in Ubuntu**. Each run starts in an empty `/workspace` with these two files and runs `/bin/sh run.sh`. Write `index.html` to add a static visual report. Inspect stdout, stderr, exit status and the names of generated files. The guest stops after each run.
@@ -92,7 +96,7 @@ The default link points to the local development server. Use the HTTPS origin of
 
 ## Workbench and agents
 
-Each guest requests 512 MiB of memory. If the browser cannot allocate it, Unkernel can start with 384, 256, 192, 128, 96 or 64 MiB. Restoring a snapshot needs the original allocation. Start with `unt3os doctor --json` to check tools and permissions. Change `hello.sh`, save it and choose **Run tests**. The test reads the saved guest file. **View report** runs `sh report.sh` again and displays its HTML. The editor can also preview a standalone `.html` file. A maximum of three workspaces can stay open. **Compare** uses two additional short-lived guests.
+Each guest requests 512 MiB of memory. If the browser cannot allocate it, Unkernel can start with 384, 256, 192, 128, 96 or 64 MiB. Restoring a snapshot needs the original allocation. Start with `unt3os doctor --json` to check tools and permissions. Change `hello.sh`, save it and choose **Run tests**. The test reads the saved guest file. **View report** runs `sh report.sh` on demand and displays its HTML. The editor can also preview a standalone `.html` file. Choose the workspace name to switch, close or create a workspace. Up to three workspaces can stay open. **Compare shells** uses two additional short-lived guests.
 
 [WebMCP](https://developer.chrome.com/docs/ai/webmcp/updates) is optional and experimental. In a compatible browser, **Agent tools → Enable tools** registers four tools for the active workspace. The page exposes no HTTP MCP endpoint and does not start a model. A compatible browser agent is needed to use the bridge.
 

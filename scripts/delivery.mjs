@@ -193,6 +193,32 @@ async function copyAssets(root, segments, assets) {
   return destination;
 }
 
+async function deliveryHeaders(root, origin, assets) {
+  const source = join(await directoryAt(root, ["public"]), "_headers");
+  const template = (await readRegularFile(source, "Cloudflare headers template")).toString("utf8");
+  const headers = rewriteConnectSrc(template, origin);
+  const directory = await directoryAt(root, ["dist", "assets"]);
+  const filenames = (await readdir(directory, { withFileTypes: true })).map(entry => {
+    if (!entry.isFile()) throw new Error("Expected a regular static asset: " + entry.name);
+    return "assets/" + entry.name;
+  });
+  if (!origin) {
+    for (const name of assets.keys()) filenames.push("runtime/" + name);
+  }
+
+  // A missing asset can resolve to the HTML shell, so wildcard cache rules would persist stale HTML.
+  const rules = filenames.sort().map(name => {
+    if (!/^(assets|runtime)\/[\w.-]+$/.test(name)) throw new Error("Unexpected asset path: " + name);
+    return "/" + name + "\n  Cache-Control: public, max-age=31536000, immutable\n";
+  });
+  const output = headers + "\n" + rules.join("\n");
+  const path = join(root, "dist", "_headers");
+  const current = (await readRegularFile(path, "Cloudflare headers file")).toString("utf8");
+  if (current === output) return;
+  if (current !== template) throw new Error("Unexpected dist/_headers. Rebuild the site before staging.");
+  return { path, output };
+}
+
 export async function deliverAssets({
   root = process.cwd(),
   origin = imageOrigin(),
@@ -207,16 +233,9 @@ export async function deliverAssets({
     ? [".cache", "r2", manifest.sha256, "runtime"]
     : ["dist", "runtime"];
 
-  let headersPath;
-  let rewrittenHeaders;
-  if (remote) {
-    headersPath = join(await directoryAt(projectRoot, ["dist"]), "_headers");
-    const headers = (await readRegularFile(headersPath, "Cloudflare headers file")).toString("utf8");
-    rewrittenHeaders = rewriteConnectSrc(headers, normalizedOrigin);
-  }
-
+  const headers = await deliveryHeaders(projectRoot, normalizedOrigin, assets);
   const runtimeDirectory = await copyAssets(projectRoot, destinationSegments, assets);
-  if (remote) await writeFile(headersPath, rewrittenHeaders, "utf8");
+  if (headers) await writeFile(headers.path, headers.output);
 
   return {
     mode: remote ? "remote" : "local",
@@ -230,17 +249,6 @@ export async function deliverAssets({
 const invokedPath = process.argv[1] ? resolve(process.argv[1]) : "";
 if (invokedPath === fileURLToPath(import.meta.url)) {
   const result = await deliverAssets();
-  const dist = await directoryAt(process.cwd(), ["dist"]);
-  const headersPath = join(dist, "_headers");
-  const headers = await readRegularFile(headersPath, "Cloudflare headers file");
-  const filenames = (await readdir(join(dist, "assets"))).map(name => "assets/" + name);
-  if (result.mode === "local") filenames.push(...result.files.map(name => "runtime/" + name));
-  // A missing asset can resolve to the HTML shell, so wildcard cache rules would persist stale HTML.
-  const rules = filenames.sort().map(name => {
-    if (!/^(assets|runtime)\/[\w.-]+$/.test(name)) throw new Error("Unexpected asset path: " + name);
-    return "/" + name + "\n  Cache-Control: public, max-age=31536000, immutable\n";
-  });
-  await writeFile(headersPath, headers.toString("utf8") + "\n" + rules.join("\n"));
   process.stdout.write("Prepared " + result.files.length + " verified runtime assets for " + result.mode + " delivery\n");
   if (result.mode === "remote") {
     process.stdout.write(

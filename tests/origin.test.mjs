@@ -17,7 +17,8 @@ async function fixture(t) {
   await Promise.all([
     mkdir(ubuntuDirectory, { recursive: true }),
     mkdir(imageDirectory, { recursive: true }),
-    mkdir(distDirectory, { recursive: true }),
+    mkdir(join(distDirectory, "assets"), { recursive: true }),
+    mkdir(join(root, "public"), { recursive: true }),
   ]);
 
   const chunks = [Buffer.from("first ubuntu 123"), Buffer.from("second ubuntu123")];
@@ -40,12 +41,15 @@ async function fixture(t) {
   }
   await writeFile(join(ubuntuDirectory, "manifest.json"), JSON.stringify(manifest));
   await writeFile(join(imageDirectory, alpine.name), alpineBytes);
-  await writeFile(join(distDirectory, "_headers"), [
+  await writeFile(join(distDirectory, "assets/app-abc.js"), "");
+  const template = [
     "/*",
     "  Content-Security-Policy: default-src 'self'; base-uri 'self'; connect-src 'self' blob:; worker-src 'self' blob:",
     "  Cross-Origin-Embedder-Policy: require-corp",
     "",
-  ].join("\n"));
+  ].join("\n");
+  await writeFile(join(root, "public/_headers"), template);
+  await writeFile(join(distDirectory, "_headers"), template);
 
   return { root, manifest, images: { alpine, ubuntuSha256: manifest.sha256 } };
 }
@@ -107,11 +111,33 @@ test("stages remote assets by image digest and rewrites only connect-src", async
   assert.deepEqual((await readdir(stagedDirectory)).sort(), result.files.toSorted());
   assert.equal(
     after.replace("connect-src 'self' blob: https://images.example.test", "connect-src 'self' blob:"),
-    before,
+    before + "\n/assets/app-abc.js\n  Cache-Control: public, max-age=31536000, immutable\n",
   );
   assert.match(after, /connect-src 'self' blob: https:\/\/images\.example\.test;/);
   assert.doesNotMatch(after.match(/connect-src[^;]*/)[0], /https?:\/\/(?!images\.example\.test)/);
   await assert.rejects(readFile(join(root, "dist/runtime")), { code: "ENOENT" });
+});
+
+test("repeated staging produces the same cache rules and origin policy", async t => {
+  for (const origin of ["", "https://images.example.test"]) {
+    const { root, images } = await fixture(t);
+    const path = join(root, "dist/_headers");
+    await deliverAssets({ root, origin, ...images });
+    const first = await readFile(path, "utf8");
+    await deliverAssets({ root, origin, ...images });
+    assert.equal(await readFile(path, "utf8"), first);
+    assert.equal(first.match(/^\/runtime\//gm)?.length ?? 0, origin ? 0 : 3);
+    assert.equal(first.match(/^\/assets\//gm)?.length, 1);
+  }
+});
+
+test("leaves unexpected changes to the generated headers untouched", async t => {
+  const { root, images } = await fixture(t);
+  const path = join(root, "dist/_headers");
+  await writeFile(path, "keep me");
+  await assert.rejects(deliverAssets({ root, origin: "", ...images }), /Unexpected dist\/_headers/);
+  assert.equal(await readFile(path, "utf8"), "keep me");
+  await assert.rejects(readdir(join(root, "dist/runtime")), { code: "ENOENT" });
 });
 
 test("fails without deleting unknown files already in dist/runtime", async t => {

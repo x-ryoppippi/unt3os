@@ -41,6 +41,6 @@
 }
 @media (max-width: 760px) {
   .workspace.with-sidebar.with-preview:not(.expanded) { grid-template-columns: minmax(0, 1fr); }
-  .preview-title { height: 43px; }
+  .preview-title { padding-right: 4px; gap: 3px; }
   .preview { border: none; }
 }

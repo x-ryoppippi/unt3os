@@ -2,7 +2,7 @@ import { createEffect, createSignal, For, onSettled, Show, untrack } from "solid
 import type { Terminal as XTerm } from "@xterm/xterm";
 import type { Pty } from "unkernel/web";
 import {
-  Activity, ArrowDownToLine, CircleCheck, CircleX, Columns2, Cpu, Eraser, Eye, FilePlus2,
+  Activity, ArrowDownToLine, ChevronDown, CircleCheck, CircleX, Columns2, Cpu, Eraser, Eye, FilePlus2,
   FileText, FolderOpen, HardDrive, LoaderCircle, Maximize2, Minimize2, PanelLeft,
   Play, RefreshCw, RotateCcw, Save, SquareTerminal, WifiOff, X, Zap,
 } from "@lucide/solid";
@@ -62,7 +62,9 @@ export function Workspace(props: {
   const [fileError, setFileError] = createSignal("");
   const [busy, setBusy] = createSignal(false);
   const [fullscreen, setFullscreen] = createSignal(false);
-  const [sidebar, setSidebar] = createSignal(!matchMedia("(max-width: 760px)").matches);
+  const narrow = matchMedia("(max-width: 760px)");
+  const [sidebar, setSidebar] = createSignal(!narrow.matches);
+  const [showCommands, setShowCommands] = createSignal(!narrow.matches);
   const [exported, setExported] = createSignal("");
   const [dimensions, setDimensions] = createSignal("");
   const changed = () => doc()?.text !== doc()?.saved;
@@ -158,7 +160,7 @@ export function Workspace(props: {
   }
 
   function hideDrawer() {
-    if (matchMedia("(max-width: 760px)").matches) setSidebar(false);
+    if (narrow.matches) setSidebar(false);
   }
 
   function discard() {
@@ -234,12 +236,17 @@ export function Workspace(props: {
   }
 
   createEffect(() => [props.active, editing(), status(), sidebar()] as const, ([active, edit, state, side]) => {
-    if (!active || document.querySelector("dialog[open], :popover-open") || (side && matchMedia("(max-width: 760px)").matches)) return;
+    if (!active || document.querySelector("dialog[open], :popover-open") || (side && narrow.matches)) return;
     if (edit) editor?.focus();
     else if (state === "Running") terminal?.focus();
   });
 
   onSettled(() => {
+    const layout = () => {
+      setSidebar(!narrow.matches);
+      setShowCommands(!narrow.matches);
+    };
+    narrow.addEventListener("change", layout);
     const beforeUnload = (event: BeforeUnloadEvent) => {
       if (changed()) { event.preventDefault(); event.returnValue = true; }
     };
@@ -255,6 +262,7 @@ export function Workspace(props: {
     window.addEventListener("keydown", key);
     return () => {
       clearTimeout(pendingRefresh);
+      narrow.removeEventListener("change", layout);
       lifetime.abort();
       window.removeEventListener("beforeunload", beforeUnload);
       window.removeEventListener("keydown", key);
@@ -264,7 +272,7 @@ export function Workspace(props: {
   return (
     <section hidden={!props.active} class={["workspace", { expanded: fullscreen(), "with-sidebar": sidebar(), "with-preview": !!preview() }]} aria-label={props.name}>
       <Show when={sidebar() && !fullscreen()}>
-        <button aria-label="Hide explorer" class="shade" onClick={() => setSidebar(false)} />
+        <button tabindex="-1" aria-label="Hide explorer" class="shade" onClick={() => setSidebar(false)} />
         <aside>
           <div class="rail-header">
             <h2>Files</h2>
@@ -283,44 +291,50 @@ export function Workspace(props: {
             }</For>
           </div>
           <div class="commands">
-            <h2><Zap />Quick commands</h2>
-            <button class="command" disabled={!available() || reporting() || busy() || (changed() && doc()?.name === "report.sh")}
-              onClick={() => void showReport()}><Eye /><span>View report<code>sh report.sh</code></span><Play class="run" /></button>
-            <For each={commands}>{item =>
-              <button class="command" disabled={!available() || working() || busy() || (changed() && item.command.startsWith("sh "))}
-                onClick={() => void run(item.command)}>
-                <item.icon /><span>{item.label}<code>{item.command}</code></span><Play class="run" />
-              </button>
-            }</For>
+            <h2><button class="commands-toggle" aria-expanded={showCommands() ? "true" : "false"} onClick={() => setShowCommands(!showCommands())}>
+              <Zap />Quick commands<ChevronDown />
+            </button></h2>
+            <div hidden={!showCommands()}>
+              <button class="command" disabled={!available() || reporting() || busy() || (changed() && doc()?.name === "report.sh")}
+                onClick={() => void showReport()}><Eye /><span>View report<code>sh report.sh</code></span><Play class="run" /></button>
+              <For each={commands}>{item =>
+                <button class="command" disabled={!available() || working() || busy() || (changed() && item.command.startsWith("sh "))}
+                  onClick={() => void run(item.command)}>
+                  <item.icon /><span>{item.label}<code>{item.command}</code></span><Play class="run" />
+                </button>
+              }</For>
+            </div>
           </div>
         </aside>
       </Show>
       <main>
-        <div class="tabs">
+        <div class={["tabs", { editing: editing() }]}>
           <Show when={!fullscreen()}>
-            <button class="icon" aria-label="Toggle explorer" title="Toggle explorer" onClick={() => setSidebar(!sidebar())}><PanelLeft /></button>
+            <button class="icon" aria-label="Toggle explorer" title="Toggle explorer" aria-expanded={sidebar() ? "true" : "false"} onClick={() => setSidebar(!sidebar())}><PanelLeft /></button>
           </Show>
-          <button class={["tab", { current: !editing() }]} disabled={busy()} onClick={() => { setEditing(false); terminal?.focus(); }}><SquareTerminal />Terminal</button>
+          <button aria-pressed={!editing() ? "true" : "false"} class={["tab", { current: !editing() }]} disabled={busy()} onClick={() => { setEditing(false); terminal?.focus(); }}><SquareTerminal />Terminal</button>
           <Show when={doc()}>{current =>
             <div class={["tab", { current: editing() }]}>
-              <button class="file-tab" onClick={() => setEditing(true)}>{changed() ? "● " : ""}{current().name}</button>
+              <button class="file-tab" title={current().name} aria-pressed={editing() ? "true" : "false"} onClick={() => setEditing(true)}>{changed() ? "● " : ""}{current().name}</button>
               <button class="icon" aria-label="Close file" disabled={busy()} onClick={() => { if (discard()) { setDoc(undefined); setEditing(false); } }}><X /></button>
             </div>
           }</Show>
           <div class="spacer" />
-          <Show when={!editing()} fallback={
-            <>
-              <Show when={/\.html?$/i.test(doc()?.name ?? "")}><button class="icon" aria-label="Preview HTML" title="Preview HTML" onClick={() => { setFullscreen(false); setPreview({ name: doc()!.name, html: doc()!.saved }); }}><Eye /></button></Show>
-              <Show when={doc()?.name.endsWith(".sh")}><button class="icon" aria-label="Compare this script" title="Compare this script in two fresh guests" onClick={() => props.compare(doc()!.text)}><Columns2 /></button></Show>
-              <button class="icon" aria-label="Download file" title="Download file" onClick={download}><ArrowDownToLine /></button>
-              <button class="save" disabled={!changed() || busy()} onClick={() => void save()}><Save />Save</button>
-            </>
-          }>
-            <button class="icon" title="Clear terminal" aria-label="Clear terminal" onClick={() => { terminal.clear(); terminal.focus(); }}><Eraser /></button>
-          </Show>
-          <button class="icon" aria-label={fullscreen() ? "Exit focus mode" : "Focus mode"} title="Toggle focus mode" onClick={() => setFullscreen(!fullscreen())}>
-            {fullscreen() ? <Minimize2 /> : <Maximize2 />}
-          </button>
+          <div class="tab-actions">
+            <Show when={!editing()} fallback={
+              <>
+                <Show when={/\.html?$/i.test(doc()?.name ?? "")}><button class="icon" aria-label="Preview HTML" title="Preview HTML" onClick={() => { setFullscreen(false); setPreview({ name: doc()!.name, html: doc()!.saved }); }}><Eye /></button></Show>
+                <Show when={doc()?.name.endsWith(".sh")}><button class="icon" aria-label="Compare this script" title="Compare this script in two fresh guests" onClick={() => props.compare(doc()!.text)}><Columns2 /></button></Show>
+                <button class="icon" aria-label="Download file" title="Download file" onClick={download}><ArrowDownToLine /></button>
+                <button class="save" title="Save file" disabled={!changed() || busy()} onClick={() => void save()}><Save />Save</button>
+              </>
+            }>
+              <button class="icon" title="Clear terminal" aria-label="Clear terminal" onClick={() => { terminal.clear(); terminal.focus(); }}><Eraser /></button>
+            </Show>
+            <button class="icon" aria-label={fullscreen() ? "Exit focus mode" : "Focus mode"} title="Toggle focus mode" onClick={() => setFullscreen(!fullscreen())}>
+              {fullscreen() ? <Minimize2 /> : <Maximize2 />}
+            </button>
+          </div>
         </div>
         <Show when={error()}>
           <div role="alert" class="alert"><CircleX />{error()}<div class="spacer" />
@@ -364,7 +378,7 @@ export function Workspace(props: {
       }</Show>
       <footer>
         <span class={["state", status().toLowerCase()]}><i />{status()}</span>
-        <span><Cpu />{imageName}</span>
+        <span class="platform"><Cpu />{imageName}</span>
         <span class="wide">{dimensions()}</span>
         <div class="spacer" />
         <Show when={props.active && available() && guest}>{instance =>
@@ -378,7 +392,10 @@ export function Workspace(props: {
             }} />
         }</Show>
         <span class="wide"><WifiOff />Network off</span>
-        <span class="storage" role="status"><HardDrive />{exported() ? "Download started at " + exported() : "In memory"}</span>
+        <span class={["storage", { exported: !!exported() }]} role="status">
+          <HardDrive />
+          <Show when={exported()} fallback="In memory">{time => <span>Download started<span class="wide"> at {time()}</span></span>}</Show>
+        </span>
         <button aria-label="Restart workspace" title="Restart workspace" onClick={props.restart}><RotateCcw /><span>Restart</span></button>
       </footer>
       <dialog ref={fileDialog} aria-labelledby="create-file">

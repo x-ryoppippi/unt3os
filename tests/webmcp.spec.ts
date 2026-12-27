@@ -116,7 +116,7 @@ test("scopes tools to the enabled workspace and gates write and run requests", a
   expectToolError(await callTool(page, "unt3os_read", { name: "../etc/passwd" }));
 
   const deniedPayload = {
-    name: "agent-approval-probe.txt",
+    name: "agent-approval-probe.html",
     text: "This write should stay blocked until it is approved.",
     expected: null,
   };
@@ -152,6 +152,29 @@ test("scopes tools to the enabled workspace and gates write and run requests", a
     await callTool(page, "unt3os_read", { name: deniedPayload.name }),
   );
   expect(savedRead).toEqual({ name: deniedPayload.name, text: deniedPayload.text });
+
+  await page.locator(".file-list").getByRole("button", { name: /agent-approval-probe\.html/ }).click();
+  await page.getByRole("button", { name: "Preview HTML" }).click();
+  const frame = page.frameLocator('iframe[title="Guest output"]');
+  await expect(frame.locator("body")).toHaveText(deniedPayload.text);
+  await page.locator(".file-list").getByRole("button", { name: /hello\.sh/ }).click();
+  const editor = page.getByRole("textbox", { name: "File contents" });
+  await expect(editor).toHaveValue(read.text);
+
+  const update = { name: savedRead.name, expected: savedRead.text, text: "<h1>Updated</h1><script>void 0</script>" };
+  const previewWrite = callTool(page, "unt3os_write", update);
+  await expectReviewedPayload(review, { kind: "write", ...update });
+  await expect(frame.locator("body")).toHaveText(savedRead.text);
+  await review.getByRole("button", { name: "Approve once" }).click();
+  expect(parseToolValue(await previewWrite)).toEqual({ name: update.name, saved: true });
+  await expect(frame.locator("h1")).toHaveText("Updated");
+  await expect(frame.locator("script")).toHaveCount(0);
+  await expect(editor).toHaveValue(read.text);
+
+  const conflict = callTool(page, "unt3os_write", { ...update, text: "<h1>Conflicting edit</h1>" });
+  await review.getByRole("button", { name: "Approve once" }).click();
+  expectToolError(await conflict);
+  await expect(frame.locator("h1")).toHaveText("Updated");
 
   const script = "printf UNT3OS_AGENT_OK";
   const pendingRun = callTool(page, "unt3os_run", { script });

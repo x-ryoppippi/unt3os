@@ -98,6 +98,12 @@ export function Workspace(props: { name: string; image: Image; active: boolean; 
     finally { setReporting(false); }
   }
 
+  function syncPreview(name: string, saved: string) {
+    setPreview(output => output && !output.report && output.name === name && output.html !== saved
+      ? { ...output, html: saved }
+      : output);
+  }
+
   function displayed() {
     const output = preview();
     const current = doc();
@@ -143,6 +149,13 @@ export function Workspace(props: { name: string; image: Image; active: boolean; 
     return !changed() || confirm("Discard unsaved changes to " + doc()?.name + "?");
   }
 
+  function editFile(name: string, text: string) {
+    setDoc(guestDocument(name, text));
+    syncPreview(name, text);
+    setEditing(true);
+    hideDrawer();
+  }
+
   async function open(name: string) {
     if (!guest || busy()) return;
     if (doc()?.name === name && changed()) { setEditing(true); hideDrawer(); return; }
@@ -150,10 +163,7 @@ export function Workspace(props: { name: string; image: Image; active: boolean; 
     setBusy(true);
     setError("");
     try {
-      const text = await readText(guest, name);
-      setDoc(guestDocument(name, text));
-      setEditing(true);
-      hideDrawer();
+      editFile(name, await readText(guest, name));
     } catch (error) { fail(error); }
     finally { setBusy(false); }
   }
@@ -164,10 +174,8 @@ export function Workspace(props: { name: string; image: Image; active: boolean; 
     setBusy(true);
     try {
       await saveText(guest, name, "", null);
-      setDoc(guestDocument(name, ""));
-      setEditing(true);
+      editFile(name, "");
       fileDialog.close();
-      hideDrawer();
       await refresh();
     } catch (error) { setFileError(message(error)); }
     finally { setBusy(false); }
@@ -181,6 +189,7 @@ export function Workspace(props: { name: string; image: Image; active: boolean; 
     try {
       await saveText(guest, current.name, current.text, current.saved);
       setDoc(item => item && { ...item, saved: current.text });
+      syncPreview(current.name, current.text);
       await refresh();
     } catch (error) { fail(error); }
     finally { setBusy(false); }
@@ -289,7 +298,7 @@ export function Workspace(props: { name: string; image: Image; active: boolean; 
           <div class="spacer" />
           <Show when={!editing()} fallback={
             <>
-              <Show when={/\.html?$/i.test(doc()?.name ?? "")}><button class="icon" aria-label="Preview HTML" title="Preview HTML" onClick={() => { setFullscreen(false); setPreview({ name: doc()!.name, html: doc()!.text }); }}><Eye /></button></Show>
+              <Show when={/\.html?$/i.test(doc()?.name ?? "")}><button class="icon" aria-label="Preview HTML" title="Preview HTML" onClick={() => { setFullscreen(false); setPreview({ name: doc()!.name, html: doc()!.saved }); }}><Eye /></button></Show>
               <Show when={doc()?.name.endsWith(".sh")}><button class="icon" aria-label="Compare this script" title="Compare this script in two fresh guests" onClick={() => props.compare(doc()!.text)}><Columns2 /></button></Show>
               <button class="icon" aria-label="Download file" title="Download file" onClick={download}><ArrowDownToLine /></button>
               <button class="save" disabled={!changed() || busy()} onClick={() => void save()}><Save />Save</button>
@@ -344,8 +353,9 @@ export function Workspace(props: { name: string; image: Image; active: boolean; 
           <AgentTools name={props.name} guest={instance()} busy={() => working() || busy() || reporting() || changed()}
             updated={request => {
               void refresh();
-              if (request.kind === "write" && doc()?.name === request.name && !changed()) {
-                setDoc(guestDocument(request.name, request.text));
+              if (request.kind === "write") {
+                syncPreview(request.name, request.text);
+                if (doc()?.name === request.name && !changed()) setDoc(guestDocument(request.name, request.text));
               }
             }} />
         }</Show>

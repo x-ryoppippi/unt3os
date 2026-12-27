@@ -36,3 +36,35 @@ test("renders a guest report, then previews edited HTML without active content",
   await expect(frame.locator("h1")).toHaveText("Updated live");
   expect(requests).toEqual([]);
 });
+
+test("a pinned HTML preview keeps saved edits but drops discarded drafts", async ({ page }) => {
+  await page.goto("/");
+  const frame = page.frameLocator('iframe[title="Guest output"]');
+  await expect(frame.getByRole("heading", { name: "Workspace report" })).toBeVisible();
+  await page.getByRole("button", { name: "New file", exact: true }).click();
+  await page.getByRole("textbox", { name: "File name in /workspace" }).fill("note.html");
+  await page.getByRole("button", { name: "Create file" }).click();
+  const editor = page.getByRole("textbox", { name: "File contents" });
+  const preview = page.getByRole("button", { name: "Preview HTML" });
+  const save = page.getByRole("button", { name: "Save", exact: true });
+
+  await editor.fill("<h1>First draft</h1>");
+  await preview.click();
+  await expect(frame.locator("h1")).toHaveText("First draft");
+  await editor.fill("<h1>Saved</h1>");
+  await save.click();
+  await expect(save).toBeDisabled();
+  await page.locator(".file-list").getByRole("button", { name: /hello\.sh/ }).click();
+  await expect(editor).toHaveValue(/Hello, Ada!/);
+  await expect(frame.locator("h1")).toHaveText("Saved");
+
+  await page.locator(".file-list").getByRole("button", { name: /note\.html/ }).click();
+  await expect(editor).toHaveValue("<h1>Saved</h1>");
+  await editor.fill("<h1>Discard me</h1>");
+  await preview.click();
+  await expect(frame.locator("h1")).toHaveText("Discard me");
+  page.once("dialog", dialog => dialog.accept());
+  await page.getByRole("button", { name: "Close file" }).click();
+  await expect(editor).toBeHidden();
+  await expect(frame.locator("h1")).toHaveText("Saved");
+});

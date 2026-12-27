@@ -2,9 +2,9 @@ import type { PipeOptions, Subprocess, WorkerKernel } from "unkernel/web";
 import { modelBridge } from "./localModel.ts";
 import release from "../scripts/opencode/release.json" with { type: "json" };
 
+type AgentProcess = Pick<Subprocess, "stdin" | "stdout" | "stderr" | "ended" | "kill" | "close">;
 type AgentKernel = Pick<WorkerKernel, "addCommand" | "removeCommand"> & {
-  spawn(file: string, args: string[], options: PipeOptions):
-    Promise<Pick<Subprocess, "stdin" | "stdout" | "stderr" | "ended" | "kill" | "close">>;
+  spawn(file: string, args: string[], options: PipeOptions): Promise<AgentProcess>;
 };
 
 export type AgentEvent = {
@@ -97,6 +97,13 @@ export async function runOpenCode(vm: AgentKernel, run: AgentRun) {
   const chat = modelBridge(run.model, active, count => update({ kind: "step", text: "Asking Ollama · " + count }));
   const name = "unt3os-chat";
   active.throwIfAborted();
+  let process: AgentProcess | undefined;
+  let closing: Promise<void> | undefined;
+  let finished = false;
+  const stop = () => {
+    process?.kill("SIGTERM");
+    closing ??= process?.close().catch(() => {});
+  };
   try {
     await vm.addCommand(name, async c => {
       if (active.aborted || c.args.length) return 1;
@@ -108,39 +115,37 @@ export async function runOpenCode(vm: AgentKernel, run: AgentRun) {
       }
     }, { timeout: 10_000 });
     active.throwIfAborted();
-    const process = await vm.spawn("/usr/bin/python3", [
+    process = await vm.spawn("/usr/bin/python3", [
       "-I", "/usr/local/lib/unt3os/opencode.py", task, release.binarySha256,
     ], {
       cwd: "/workspace/project", user: "root", pty: false, signal: active,
       env: { PATH: "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" },
     });
-    const stop = () => {
-      process.kill("SIGTERM");
-      void process.close().catch(() => {});
-    };
     active.addEventListener("abort", stop, { once: true });
-    try {
-      if (active.aborted) stop();
-      active.throwIfAborted();
-      update({ kind: "step", text: "Unpacking OpenCode inside the guest…" });
-      const [exit, complete] = await Promise.all([
-        process.ended, events(process.stdout, update), process.stderr.cancel(),
-        archive.stream().pipeTo(process.stdin, { signal: active }),
-      ]);
-      active.throwIfAborted();
-      if (exit.type !== "exit" || exit.code !== 0 || !complete) {
-        throw new Error("OpenCode did not finish the task. Review the files or rewind to try again.");
-      }
-    } catch (error) {
-      if (!active.aborted) grant.abort(error);
-      throw active.reason;
-    } finally {
-      active.removeEventListener("abort", stop);
-      await process.close().catch(() => {});
+    if (active.aborted) stop();
+    active.throwIfAborted();
+    update({ kind: "step", text: "Unpacking OpenCode inside the guest…" });
+    const [exit, complete] = await Promise.all([
+      process.ended, events(process.stdout, update), process.stderr.cancel(),
+      archive.stream().pipeTo(process.stdin, { signal: active }),
+    ]);
+    active.throwIfAborted();
+    if (exit.type !== "exit" || exit.code !== 0 || !complete) {
+      throw new Error("OpenCode did not finish the task. Review the files or rewind to try again.");
     }
+    finished = true;
+  } catch (error) {
+    if (!active.aborted) grant.abort(error);
+    throw active.reason;
   } finally {
-    // Revoke before asking the guest to remove its executable. A restored PC never inherits this grant.
+    active.removeEventListener("abort", stop);
+    // Revoke before waiting for guest cleanup. A restored PC never inherits this grant.
     grant.abort();
-    await vm.removeCommand(name, { timeout: 5000 });
+    await (closing ?? process?.close().catch(() => {}));
+    try {
+      await vm.removeCommand(name, { timeout: 5000 });
+    } catch (error) {
+      if (finished && !signal.aborted) throw error;
+    }
   }
 }

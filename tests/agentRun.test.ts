@@ -125,6 +125,35 @@ test("requires a normal final stop even when the guest exits successfully", asyn
   }
 });
 
+test("a failed command removal cannot hide the original error or a cancellation", async () => {
+  for (const cause of ["spawn", "stop", "success"]) {
+    const { vm, controller, run, actions, handler } = fixture();
+    vm.removeCommand = async () => {
+      actions.push("remove");
+      throw new Error("unlink failed");
+    };
+    if (cause === "spawn") vm.spawn = async () => { throw new Error("spawn failed"); };
+    if (cause === "stop") vm.spawn = async () => { controller.abort(); throw controller.signal.reason; };
+    if (cause === "success") await assert.rejects(runOpenCode(vm, run), /unlink failed/);
+    else if (cause === "spawn") await assert.rejects(runOpenCode(vm, run), /spawn failed/);
+    else await assert.rejects(runOpenCode(vm, run), { name: "AbortError" });
+    assert.equal(actions.at(-1), "remove");
+    assert.equal(await (await handler.promise)(context()), 1);
+  }
+});
+
+test("revokes the grant before waiting for the guest connection to close", async () => {
+  const { vm, run } = fixture();
+  const spawn = vm.spawn;
+  let revoked = false;
+  vm.spawn = async (name, args, options) => ({
+    ...await spawn(name, args, options),
+    async close() { revoked = options.signal?.aborted === true; },
+  });
+  await runOpenCode(vm, run);
+  assert.equal(revoked, true);
+});
+
 test("a tool error can be recovered before the normal stop", async () => {
   const { vm, run, events } = fixture(lines({
     type: "tool_use", part: { tool: "read", state: { status: "error" } },

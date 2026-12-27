@@ -122,7 +122,7 @@ dialog label { display: block; font-size: 13px; padding: 0; color: #dadbe3; }
 dialog input:not([type=file]) { width: 100%; border-radius: 7px; border: 1px solid #41434c; padding: 10px 12px; margin: 6px 0; background: #121419; }
 dialog .primary { margin-top: 16px; width: 100%; }
 .shade, .mobile { display: none; }
-@media (min-width: 761px) and (max-width: 865px) {
+@media (min-width: 761px) and (max-width: 1020px) {
   .app-header { gap: 10px; padding: 0 16px; }
   .workbench .guide-link span { display: none; }
 }
@@ -150,6 +150,12 @@ dialog .primary { margin-top: 16px; width: 100%; }
   footer { gap: 12px; padding: 0 10px; font-size: 11px; }
   footer > span { gap: 4px; white-space: nowrap; }
   .save svg { display: none; }
+}
+@media (max-width: 455px) {
+  .app-header { padding: 0 8px; gap: 3px; }
+  .brand { font-size: 0; gap: 0; }
+  .brand:after, .app-header .spacer { display: none; }
+  .selector { flex: 1; }
 }
 @media (max-width: 385px) {
   .tab > svg, footer > span > svg { display: none; }

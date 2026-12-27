@@ -3,6 +3,7 @@ import { ArrowLeft, Check, Copy, Download, FileInput, Link2, LoaderCircle, Play,
 import { decodeRepro, encodeRepro, parseRepro, serialiseRepro, type Repro } from "./repro";
 import { runRepro, type Run } from "./runRepro";
 import { forEditor, fromEditor, lineEnding } from "./lineEndings";
+import { downloadFile } from "./download";
 import { GuestFrame } from "./Preview";
 import ubuntu from "../.cache/ubuntu/manifest.json";
 import demoScript from "../guest/repro/run.sh?raw";
@@ -155,11 +156,7 @@ export default function Lab() {
   function download() {
     try {
       const file = new Blob([serialiseRepro(current())], { type: "application/json" });
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(file);
-      a.download = "unt3os-repro.json";
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      downloadFile(file, "unt3os-repro.json");
     } catch (e) { setLinkError(message(e)); }
   }
 

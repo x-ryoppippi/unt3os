@@ -1,4 +1,4 @@
-import { createEffect, createSignal, For, onSettled, Show } from "solid-js";
+import { createEffect, createSignal, For, onSettled, Show, untrack } from "solid-js";
 import type { Terminal as XTerm } from "@xterm/xterm";
 import type { Pty } from "unkernel/web";
 import {
@@ -8,10 +8,12 @@ import {
 } from "@lucide/solid";
 import { Preview, type Output } from "./Preview";
 import { AgentTools } from "./AgentTools";
+import { Snapshots, type SnapshotActions } from "./Snapshots";
 import { Terminal } from "./Terminal";
-import { type Guest, imageName, createGuest } from "./guest";
+import { type Guest, type RestoredWorkspace, imageName, createGuest } from "./guest";
 import { listFiles, readText, saveText, type WorkspaceFile } from "./files";
 import { forEditor, fromEditor, lineEnding, type LineEnding } from "./lineEndings";
+import { downloadFile } from "./download";
 import { banner } from "./banner";
 
 const commands = [
@@ -30,8 +32,16 @@ function guestDocument(name: string, text: string): Document {
 type Result = { command: string; output: string; passed?: boolean };
 const message = (error: unknown) => error instanceof Error ? error.message : String(error);
 
-export function Workspace(props: { name: string; active: boolean; restart: () => void; compare: (script: string) => void }) {
-  const lifetime = new AbortController();
+export function Workspace(props: {
+  name: string;
+  active: boolean;
+  restored?: RestoredWorkspace;
+  snapshots?: SnapshotActions;
+  restart: () => void;
+  compare: (script: string) => void;
+}) {
+  const restored = untrack(() => props.restored);
+  const lifetime = restored?.lifetime ?? new AbortController();
   let terminal: XTerm;
   let guest: Guest | undefined;
   let pty: Pty | undefined;
@@ -116,11 +126,13 @@ export function Workspace(props: { name: string; active: boolean; restart: () =>
   async function boot(term: XTerm) {
     terminal = term;
     try {
-      guest = await createGuest(lifetime.signal, setProgress);
+      guest = restored?.guest ?? await createGuest(lifetime.signal, setProgress);
       lifetime.signal.throwIfAborted();
-      if (matchMedia("(min-width: 1031px)").matches) await showReport();
-      lifetime.signal.throwIfAborted();
-      terminal.write(banner(guest.system, terminal.cols));
+      if (!restored) {
+        if (matchMedia("(min-width: 1031px)").matches) await showReport();
+        lifetime.signal.throwIfAborted();
+        terminal.write(banner(guest.system, terminal.cols));
+      }
       void refresh();
       void shell();
     } catch (reason) {
@@ -198,11 +210,7 @@ export function Workspace(props: { name: string; active: boolean; restart: () =>
   function download() {
     const current = doc();
     if (!current) return;
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(new Blob([current.text], { type: "text/plain;charset=utf-8" }));
-    link.download = current.name;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    downloadFile(new Blob([current.text], { type: "text/plain;charset=utf-8" }), current.name);
   }
 
   async function run(command: string) {
@@ -343,6 +351,10 @@ export function Workspace(props: { name: string; active: boolean; restart: () =>
       <Show when={!fullscreen() && displayed()}>{output =>
         <Preview output={output()} refresh={() => void showReport()} close={() => setPreview(undefined)}
           busy={reporting() || busy() || (changed() && doc()?.name === "report.sh")} />
+      }</Show>
+      <Show when={props.snapshots}>{actions =>
+        <Snapshots actions={actions()} name={props.name} guest={status() === "Running" ? guest : undefined}
+          changed={changed()} busy={busy() || working() || reporting()} />
       }</Show>
       <footer>
         <span class={["state", status().toLowerCase()]}><i />{status()}</span>

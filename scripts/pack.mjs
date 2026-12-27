@@ -1,7 +1,7 @@
 import pins from "./images.json" with { type: "json" };
 import { createHash, randomUUID } from "node:crypto";
 import { createReadStream } from "node:fs";
-import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { lstat, mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -41,9 +41,19 @@ async function writeChunk(outputDir, bytes) {
 
 async function writeManifest(path, manifest) {
   await mkdir(dirname(path), { recursive: true });
+  const contents = Buffer.from(`${JSON.stringify(manifest, null, 2)}\n`);
+  try {
+    const current = await lstat(path);
+    if (!current.isFile()) throw new Error("Expected a regular Ubuntu manifest file: " + path);
+    // Vite watches this import. Replacing it would restart running workspaces even for an identical image.
+    if (current.size === contents.length && contents.equals(await readFile(path))) return;
+  } catch (error) {
+    if (error?.code !== "ENOENT") throw error;
+  }
+
   const temporary = join(dirname(path), `.ubuntu.${randomUUID()}.tmp`);
   try {
-    await writeFile(temporary, `${JSON.stringify(manifest, null, 2)}\n`, { flag: "wx", mode: 0o644 });
+    await writeFile(temporary, contents, { flag: "wx", mode: 0o644 });
     await rename(temporary, path);
   } finally {
     await rm(temporary, { force: true });

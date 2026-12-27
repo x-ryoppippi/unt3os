@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, rm, stat, symlink, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -39,6 +39,39 @@ test("packs a large image into verified fixed-size pieces and a manifest", async
   const restored = Buffer.concat(await Promise.all(manifest.chunks.map(({ sha256 }) => readFile(join(outputDir, `${sha256}.bin`)))));
   assert.deepEqual(restored, image);
   assert.equal(hash(restored), manifest.sha256);
+});
+
+test("keeps an unchanged image manifest in place and publishes changed bytes", async (t) => {
+  const root = await sandbox(t);
+  const input = join(root, "ubuntu.erofs");
+  const outputDir = join(root, "runtime");
+  const manifestPath = join(outputDir, "ubuntu.json");
+  await writeFile(input, "first");
+  const initial = await packImage(input, { outputDir });
+  await utimes(manifestPath, 1, 1);
+  const before = await stat(manifestPath);
+
+  assert.deepEqual(await packImage(input, { outputDir }), initial);
+  const after = await stat(manifestPath);
+  assert.equal(after.ino, before.ino);
+  assert.equal(after.mtimeMs, before.mtimeMs);
+
+  await writeFile(input, "other");
+  const changed = await packImage(input, { outputDir });
+  assert.notEqual(changed.sha256, initial.sha256);
+  assert.deepEqual(JSON.parse(await readFile(manifestPath, "utf8")), changed);
+});
+
+test("leaves a linked manifest and its target untouched", async (t) => {
+  const root = await sandbox(t);
+  const input = join(root, "ubuntu.erofs");
+  const manifestPath = join(root, "manifest.json");
+  await writeFile(input, "image");
+  await symlink(input, manifestPath);
+
+  await assert.rejects(packImage(input, { outputDir: root, manifestPath }), /regular Ubuntu manifest/);
+  assert.equal(await readFile(manifestPath, "utf8"), "image");
+  assert.equal(await readFile(input, "utf8"), "image");
 });
 
 test("deduplicates equal content-addressed chunks", async (t) => {

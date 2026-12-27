@@ -1,5 +1,8 @@
 {
   "ubuntu": {
     "sha256": "9a8080528694da07e97d47b7a1cbfcdd07c2ea9a1e0ebce4bb57cfc9baf92665"
+  },
+  "agent": {
+    "sha256": "53ba780d05398ee30b7d83b144d04ce72b1d3288723b79b8a35ffca7156745a5"
   }
 }

@@ -3,7 +3,10 @@ import { lstat, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises"
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const lock = await readFile(new URL("./devkit/packages.lock", import.meta.url), "utf8");
+const profile = process.argv[2] ?? "ubuntu";
+if (!["ubuntu", "agent"].includes(profile)) throw new Error("Unknown devkit profile");
+const filename = profile === "agent" ? "agent.lock" : "packages.lock";
+const lock = await readFile(new URL(`./devkit/${filename}`, import.meta.url), "utf8");
 const cache = fileURLToPath(new URL("../.cache/devkit/debs/", import.meta.url));
 
 const packages = lock.trim().split("\n").map(line => {

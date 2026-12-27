@@ -26,7 +26,7 @@ while IFS=$'\t' read -r package version architecture size expected_sha256 url fi
   test "$actual_sha256" = "$expected_sha256"
   dpkg-deb -x "$deb" /out/rootfs
   dpkg-deb -x "$deb" /
-done < /lock/packages.lock
+done < "/lock/$2"
 
 git --version >&2
 rg --version | head -n 1 >&2
@@ -43,5 +43,13 @@ git -C "$test_dir" add source.txt
 git -C "$test_dir" -c user.name=unt3os -c user.email=unt3os@invalid commit -qm tool-check
 test "$(git -C "$test_dir" log -1 --format=%s)" = tool-check
 test -z "$(git -C "$test_dir" status --porcelain)"
+
+if [[ "$2" == agent.lock ]]; then
+  for root in /out/rootfs ''; do
+    ln -s fdfind "$root/usr/bin/fd"
+    ln -s gcc "$root/usr/bin/cc"
+  done
+  (cd "$test_dir" && bash /build/check-agent.sh) >&2
+fi
 
 tar --sort=name --mtime='@0' --owner=0 --group=0 --numeric-owner -C /out/rootfs -cf - .

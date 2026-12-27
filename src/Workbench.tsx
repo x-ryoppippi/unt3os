@@ -1,5 +1,5 @@
 import { createSignal, For, Show, onSettled } from "solid-js";
-import { Link } from "@tanstack/solid-router";
+import { Link, Outlet } from "@tanstack/solid-router";
 import { BookOpen, Box, Check, ChevronDown, Columns2, FlaskConical, Plus, X } from "@lucide/solid";
 import { images, type Image } from "./guest";
 import { Compare } from "./Compare";
@@ -13,7 +13,11 @@ interface Session {
 const first: Session = { name: "playground", image: "ubuntu" };
 const limit = 3;
 
-export function Workbench() {
+export function WorkbenchLayout() {
+  return <><Workbench /><Outlet /></>;
+}
+
+function Workbench() {
   const [sessions, setSessions] = createSignal([first]);
   const [active, setActive] = createSignal(first);
   const [name, setName] = createSignal("");

@@ -1,6 +1,6 @@
 import { loadDisk } from "./images";
 import kernelUrl from "unkernel/unkernel.wasm?url";
-import { createKernel, type ExecOptions, type ExecResult, type Pty } from "unkernel/web";
+import type { ExecOptions, ExecResult, Pty } from "unkernel/web";
 import instructions from "../guest/AGENTS.md?raw";
 import readme from "../guest/README.md?raw";
 import hello from "../guest/hello.sh?raw";
@@ -37,7 +37,7 @@ export async function createGuest(image: Image, signal: AbortSignal, progress: (
   if (!crossOriginIsolated || !("Suspending" in WebAssembly)) {
     throw new Error("Use a browser with WebAssembly JSPI and cross-origin isolation, such as current Chrome on HTTPS or localhost.");
   }
-  const distro = await loadDisk(image, signal, progress);
+  const [distro, { createKernel }] = await Promise.all([loadDisk(image, signal, progress), import("unkernel/web")]);
   signal.throwIfAborted();
   const vm = await createKernel({
     worker: true,

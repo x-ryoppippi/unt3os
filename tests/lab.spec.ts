@@ -31,7 +31,7 @@ test("opens a failing example, compresses a script and input, and waits for cons
   await expect(other.getByLabel("run.sh")).toHaveValue(replacement);
   await expect(other.getByLabel("input.txt")).toHaveValue(input);
   await expect(other.locator(".lab-result")).toContainText("Run the script");
-  expect(requests.some(item => item.includes("/runtime/") || item.includes("/.cache/images/"))).toBe(false);
+  expect(requests.some(item => item.includes("/runtime/") || item.includes("/.cache/images/") || /\.wasm(?:$|\?)/.test(item) && !item.includes("?import"))).toBe(false);
   await other.getByRole("button", { name: "Run in Ubuntu" }).click();
   await expect(other.locator(".lab-result")).toContainText("こんにちは");
   await expect(other.frameLocator("iframe").locator("h1")).toHaveText("Report");

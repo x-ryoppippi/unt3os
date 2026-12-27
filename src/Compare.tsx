@@ -1,4 +1,4 @@
-import { createSignal, onSettled, Show } from "solid-js";
+import { createSignal, onSettled, Show, untrack } from "solid-js";
 import { CircleCheck, CircleX, LoaderCircle, Play, Square, X } from "@lucide/solid";
 import { createGuest, images, type Image } from "./guest";
 import { forEditor, fromEditor, lineEnding } from "./lineEndings";
@@ -28,8 +28,9 @@ export function Compare(props: { initial: string | undefined; close: () => void 
   let dialog!: HTMLDialogElement;
   let runController: AbortController | undefined;
   let disposed = false;
-  const [script, setScript] = createSignal(props.initial ?? sample);
-  const ending = lineEnding(script());
+  const initial = untrack(() => props.initial ?? sample);
+  const [script, setScript] = createSignal(initial);
+  const ending = lineEnding(initial);
   const [compared, setCompared] = createSignal<string>();
   const [results, setResults] = createSignal<Results>(freshResults());
   const [busy, setBusy] = createSignal(false);

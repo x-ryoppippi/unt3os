@@ -392,10 +392,10 @@ export function Workspace(props: {
             }} />
         }</Show>
         <span class="wide"><WifiOff />Network off</span>
-        <span class="storage" role="status">
+        <span class="storage">
           <HardDrive />
           <Show when={exported()} fallback={<button onClick={props.saveMachine}>Save before reloading</button>}>
-            {time => <span>Download started<span class="wide"> at {time()}</span></span>}
+            {time => <span role="status">Download started <span>at {time()}</span></span>}
           </Show>
         </span>
         <button aria-label="Restart workspace" title="Restart workspace" onClick={props.restart}><RotateCcw /><span>Restart</span></button>

@@ -50,10 +50,12 @@ const detail = (label: string, value: string) => rose + label.padEnd(10) + reset
 export function banner(system: string, cols: number, rows: number) {
   const [os = system, arch = "", kernel = ""] = system.split(" · ");
   const local = "No host mounts · Network off";
+  if (cols < local.length || rows < 6) return "";
   const title = "\x1b[1;35mroot" + reset + "@\x1b[1;35munt3os" + reset;
-  const hint = rose + "Save machine" + reset + " to resume later.";
+  const hint = rose + "Save machine" + reset + " to resume.";
   let lines: string[];
-  if (cols >= 78 && rows >= 19) {
+  const full = cols >= 78 && rows >= 19;
+  if (full) {
     const info = [
       "", "", title, quiet + "─".repeat(12) + reset,
       detail("OS", os + " · " + arch),
@@ -75,6 +77,6 @@ export function banner(system: string, cols: number, rows: number) {
     lines = [title, cols >= system.length ? system : os, quiet + local + reset];
     if (rows >= 12) lines.push("Runs in this browser tab.", "", hint);
   }
-  if (cols < 78 && rows >= 17) lines.push("Run " + rose + "unt3os demo" + reset + " to try a fix.");
+  if (!full && rows >= 17) lines.push("Try " + rose + "unt3os demo" + reset + " for a fix.");
   return lines.join("\r\n") + "\r\n\r\n";
 }

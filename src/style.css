@@ -214,6 +214,8 @@ dialog .primary { margin-top: 16px; width: 100%; }
   footer > span { gap: 5px; }
   footer > button svg { width: 16px; height: 16px; }
   .storage button { min-height: 44px; }
+  .storage [role="status"] { text-align: center; }
+  .storage [role="status"] span { display: block; font-variant-numeric: tabular-nums; }
 }
 @media (max-width: 640px) {
   .workbench .brand { font-size: 0; gap: 0; }

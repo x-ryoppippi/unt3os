@@ -29,9 +29,8 @@ export function showWelcome(terminal: XTerm, system: string) {
     const { baseY, cursorX, cursorY } = terminal.buffer.active;
     if (!prompt || prompt.line !== baseY + cursorY) return;
     const next = banner(system, terminal.cols, terminal.rows);
-    if (shown === next) return;
+    if (!next || shown === next) return;
     const above = next.split("\n").length - 1;
-    if (above >= terminal.rows || terminal.cols < 30) return;
     // Keep the original prompt on screen. Insert blank lines above it so the
     // browser never has to replay output from the guest to redraw the artwork.
     shown = next;

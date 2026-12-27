@@ -43,7 +43,9 @@ test("the welcome adapts until the first keystroke and leaves the shell history 
   await expect(terminal).toContainText("/workspace#");
   await expect(terminal).toContainText("Unkernel · WebAssembly");
   await page.setViewportSize({ width: 390, height: 820 });
-  await expect(terminal).toContainText("Save machine to resume later.");
+  await expect(terminal).toContainText("Save machine to resume.");
+  await page.setViewportSize({ width: 285, height: 750 });
+  await expect(terminal).toContainText("Runs in this browser tab.");
   await expect(terminal).toContainText("/workspace#");
   await page.setViewportSize({ width: 1320, height: 820 });
   await expect(terminal).toContainText("Unkernel · WebAssembly");
@@ -80,7 +82,9 @@ test("a narrow screen keeps the file actions, editor and duplicate accessible", 
   const download = page.waitForEvent("download");
   await button(page, "Download snapshot").click();
   expect((await download).suggestedFilename()).toBe("playground.unt3os");
-  await expect(page.locator("footer")).toContainText("Download started");
+  const feedback = page.locator("footer").getByRole("status");
+  await expect(feedback).toContainText("Download started");
+  await expect(feedback.getByText(/at \d{2}:\d{2}/)).toBeVisible();
   await fits(page);
   await page.setViewportSize({ width: 761, height: 820 });
   await fits(page);

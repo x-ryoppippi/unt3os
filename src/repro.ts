@@ -146,8 +146,8 @@ export async function encodeRepro(value: Repro): Promise<string> {
   const encoded = base64url(compressed);
   const hash = prefix + encoded;
   if (hash.length > maxHashBytes) {
-    throw new Error("This link needs " + hash.length.toLocaleString("en-US") +
-      " characters. The limit is " + maxHashBytes.toLocaleString("en-US") +
+    throw new Error("This link needs " + hash.length.toLocaleString("en-GB") +
+      " characters. The limit is " + maxHashBytes.toLocaleString("en-GB") +
       ". Download the reproduction as a file instead.");
   }
   return hash;
@@ -156,8 +156,8 @@ export async function encodeRepro(value: Repro): Promise<string> {
 export async function decodeRepro(hash: string): Promise<Repro> {
   if (typeof hash !== "string") throw new Error("Reproduction hash must be a string.");
   if (hash.length > maxHashBytes) {
-    throw new Error("This link has " + hash.length.toLocaleString("en-US") +
-      " characters. The limit is " + maxHashBytes.toLocaleString("en-US") +
+    throw new Error("This link has " + hash.length.toLocaleString("en-GB") +
+      " characters. The limit is " + maxHashBytes.toLocaleString("en-GB") +
       ". Download the reproduction as a file instead.");
   }
   if (!hash.startsWith(prefix)) throw new Error("This URL does not contain an unt3os reproduction.");

@@ -14,12 +14,13 @@ A production build generates dist/notices.txt. It incorporates the dependency li
 ## Guest images
 
 - Ubuntu is built from the ARM64 Ubuntu Docker Official Image pinned by digest in scripts/ubuntu/build.sh. See the [Ubuntu image project](https://hub.docker.com/_/ubuntu). Packages in the root filesystem retain their respective distribution licences.
+- The [development package lock](scripts/devkit/packages.lock) records the versions, architectures, sizes, checksums, snapshot URLs and archive names for the additional Ubuntu tools and libraries. Their package copyright files remain in the guest under `/usr/share/doc`.
 - Alpine is the verified alpine.erofs asset from the [Unkernel v0.3.0-261211-8c60aa6 release](https://github.com/pithings/unkernel/releases/tag/v0.3.0-261211-8c60aa6). Alpine packages retain their respective distribution licences.
 - The Ubuntu and Alpine image notes identify their sources. They do not list or reproduce the package-level licence files inside either image.
 
 ## Bundled UI
 
-Vite's build.license output provides the licences for bundled dependencies. The build appends that report to the runtime notice. Geist Variable and JetBrains Mono Variable are distributed by Fontsource under SIL Open Font License 1.1; their copyright lines and licence texts are included separately in dist/notices.txt.
+Vite's build.license output provides the licences for bundled dependencies. The build appends that report to the runtime notice. Geist Variable and JetBrains Mono Variable are distributed by Fontsource under SIL Open Font License 1.1. Their copyright lines and licence texts are included separately in dist/notices.txt.
 
 ## Before a public release
 

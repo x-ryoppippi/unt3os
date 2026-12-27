@@ -30,6 +30,7 @@ const unkernelMit = await required("node_modules/unkernel/LICENSE-MIT", "Unkerne
 const geistLicense = await required("node_modules/@fontsource-variable/geist/LICENSE", "Geist font licence text");
 const monoLicense = await required("node_modules/@fontsource-variable/jetbrains-mono/LICENSE", "JetBrains Mono font licence text");
 const buildScript = await required("scripts/ubuntu/build.sh", "Ubuntu guest build inputs");
+const devkit = await required("scripts/devkit/packages.lock", "Ubuntu development package lock");
 const ubuntuImage = buildScript.match(/readonly image='([^']+)'/)?.[1];
 if (!ubuntuImage || !/^ubuntu@sha256:[a-f0-9]{64}$/u.test(ubuntuImage)) {
   throw new Error("Ubuntu guest build must use a digest-pinned Docker image.");
@@ -51,6 +52,8 @@ const sections = [
     "The guest root filesystem is derived from the ARM64 Ubuntu Docker Official Image pinned in scripts/ubuntu/build.sh:\n\n" +
     ubuntuImage + "\n\nImage project: https://hub.docker.com/_/ubuntu\n\n" +
     "The Ubuntu base and its installed packages retain their respective upstream licences. This notice does not enumerate package-level licence texts from that root filesystem."),
+  section("Additional Ubuntu development packages",
+    "Package, version, architecture, bytes, SHA-256, Ubuntu snapshot URL and archive name.\n\n" + devkit),
   section("Alpine guest image",
     "The optional Alpine guest image is distributed by the Unkernel project at https://github.com/pithings/unkernel/releases/tag/v0.3.0-261211-8c60aa6 and is verified by SHA-256 in scripts/assets.mjs. Alpine and its installed packages retain their respective upstream licences. This notice does not enumerate package-level licence texts from that image."),
   section("Project guest init adaptation",

@@ -85,8 +85,11 @@ runpy.run_path(sys.argv[0], run_name="__main__")`, script], {
 test("the built-in task has a failing test and cannot replace an existing project", t => {
   const { project, cli } = fixture(t);
   cli("sample");
-  const check = () => spawnSync("python3", ["-B", "test.py"], { cwd: project, encoding: "utf8" });
-  assert.match(check().stderr, /FAIL .* expected 7, got 2/);
+  const check = (...flags: string[]) => spawnSync("python3", ["-B", ...flags, "test.py"], { cwd: project, encoding: "utf8" });
+  for (const failure of [check(), check("-O")]) {
+    assert.equal(failure.status, 1);
+    assert.equal(failure.stderr, "FAIL [2, 5] expected 7, got 2\n");
+  }
   writeFileSync(join(project, "cart.py"), "def total(items):\n    return sum(items)\n");
   cli("sample", undefined, true);
   assert.match(check().stdout, /PASS  3 baskets/);

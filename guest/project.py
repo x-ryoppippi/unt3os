@@ -144,7 +144,8 @@ def sample():
             "from cart import total\n\n"
             "for basket, expected in [([2, 5], 7), ([], 0), ([4, 4, 1], 9)]:\n"
             "    actual = total(basket)\n"
-            "    assert actual == expected, f'FAIL {basket} expected {expected}, got {actual}'\n"
+            "    if actual != expected:\n"
+            "        raise SystemExit(f'FAIL {basket} expected {expected}, got {actual}')\n"
             "print('PASS  3 baskets')\n"
         )
         (root / ".gitignore").write_text("__pycache__/\n")

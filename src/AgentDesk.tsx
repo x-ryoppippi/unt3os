@@ -115,7 +115,7 @@ export function AgentDesk(props: AgentDeskProps) {
     return props.status === "Starting" ? "Starting Ubuntu…" : "";
   };
   const blocked = () => {
-    if (props.status === "Failed") return "Restart this PC to continue.";
+    if (props.status === "Failed") return props.canRewind ? "Rewind or restart this PC to continue." : "Restart this PC to continue.";
     if (props.status === "Starting") return "You can fill this in while Ubuntu starts.";
     if (props.running) return "OpenCode is working. Stop it to change the task.";
     if (props.busy) return "Wait for the current step to finish.";
@@ -152,7 +152,7 @@ export function AgentDesk(props: AgentDeskProps) {
 
   function rewind() {
     rewinding.close();
-    if (!available() || !props.canRewind) return;
+    if (!idle() || !props.canRewind) return;
     if (reviewing()) props.hidePatch();
     props.rewind();
   }
@@ -255,7 +255,7 @@ export function AgentDesk(props: AgentDeskProps) {
               <div class="desk-pane-head">
                 <h2>Activity</h2>
                 <div class="spacer" />
-                <button class="desk-secondary" disabled={!available() || !props.canRewind}
+                <button class="desk-secondary" disabled={!idle() || !props.canRewind}
                   title={props.canRewind ? "Return to the checkpoint from before the last run" : "A checkpoint is saved before each run"}
                   onClick={() => rewinding.showModal()}><History />Rewind</button>
                 <button ref={reviewButton} class={["desk-secondary", { ready: props.events.length > 0 }]}
@@ -359,7 +359,7 @@ export function AgentDesk(props: AgentDeskProps) {
         <p>Files, memory and running programs return to the checkpoint. Everything done since then is lost, including your own edits.</p>
         <div class="desk-dialog-actions">
           <button type="button" onClick={() => rewinding.close()}>Cancel</button>
-          <button type="button" class="primary" disabled={!available() || !props.canRewind} onClick={rewind}>Restore checkpoint</button>
+          <button type="button" class="primary" disabled={!idle() || !props.canRewind} onClick={rewind}>Restore checkpoint</button>
         </div>
       </dialog>
     </div>

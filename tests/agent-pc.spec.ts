@@ -10,7 +10,7 @@ const local = { details: {}, capabilities: ["completion", "tools"] };
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 const off = (page: Page) => expect(page.locator("footer:visible")).toContainText("Ollama access off");
 
-async function boot(page: Page, replies: unknown[] = []) {
+async function boot(page: Page, replies: unknown[] = [], archiveMode: "fail" | "download" = "fail") {
   const calls: string[] = [];
   const chunks: string[] = [];
   await page.route("http://127.0.0.1:11434/**", async route => {
@@ -22,7 +22,8 @@ async function boot(page: Page, replies: unknown[] = []) {
   const names = new Set(archive.chunks.map(block => block.sha256 + ".bin"));
   await page.route(url => names.has(url.pathname.split("/").pop()!), async route => {
     chunks.push(route.request().url());
-    await route.abort();
+    if (archiveMode === "download") await route.continue();
+    else await route.abort();
   });
   await page.goto("/agent");
   await expect(page.locator("footer .state")).toHaveText("Running", slow);
@@ -90,6 +91,102 @@ test("rewinding after an archive failure restores guest files and the live shell
   await off(page);
   await shell(page, "echo restored-$v-$(cat note)", "restored-old-old");
   expect(calls).toEqual(["POST /api/show"]);
+});
+
+test("Stop releases a pending cache write and a failed terminal can still rewind", async ({ page }) => {
+  await page.addInitScript(() => {
+    window.Worker = class extends Worker {
+      constructor(...args: ConstructorParameters<typeof Worker>) {
+        super(...args);
+        addEventListener("kernel-fault", () => this.dispatchEvent(new ErrorEvent("error")), { once: true });
+      }
+    };
+    const resume = new Promise<void>(resolve => addEventListener("resume-cache", () => resolve(), { once: true }));
+    const put = Cache.prototype.put;
+    Cache.prototype.put = async function (key, response) {
+      if (typeof key !== "string" || !key.startsWith("/runtime/opencode/")) return put.call(this, key, response);
+      document.documentElement.dataset.write = "pending";
+      await resume;
+      document.documentElement.dataset.write = "done";
+    };
+  });
+  const { calls } = await boot(page, [local], "download");
+  await sample(page);
+  await button(page, "Allow this run").click();
+  const html = page.locator("html");
+  await expect(html).toHaveAttribute("data-write", "pending", slow);
+  await button(page, "Stop").click();
+  await off(page);
+  await expect(button(page, "Rewind")).toBeEnabled();
+  await page.evaluate(() => window.dispatchEvent(new Event("resume-cache")));
+  await expect(html).toHaveAttribute("data-write", "done");
+
+  await page.evaluate(() => window.dispatchEvent(new Event("kernel-fault")));
+  await button(page, "Open another shell").click();
+  await expect(page.locator("footer .state")).toHaveText("Failed");
+  await expect(button(page, "Review patch")).toBeDisabled();
+  await button(page, "Rewind").click();
+  await button(page, "Restore checkpoint").click();
+  await expect(page.getByRole("log", { name: "OpenCode activity" })).toContainText("Rewound", slow);
+  await expect(page.locator("footer .state")).toHaveText("Running", slow);
+  await off(page);
+  await shell(page, "echo restored-$(id -u)", "restored-0");
+  expect(calls).toEqual(["POST /api/show"]);
+});
+
+test("switching workspaces cancels a pending rewind and keeps the old PC usable", async ({ page }) => {
+  await boot(page, [local]);
+  await sample(page);
+  await button(page, "Allow this run").click();
+  await expect(button(page, "Rewind")).toBeEnabled(slow);
+  await shell(page, "attempt=2; echo changed-$attempt", "changed-2");
+  await page.evaluate(() => {
+    const match = Cache.prototype.match;
+    const resume = new Promise<void>(resolve => addEventListener("release-restore", () => resolve(), { once: true }));
+    Cache.prototype.match = async function (key, options) {
+      if (typeof key === "string" && key.startsWith("/runtime/agent/")) {
+        document.documentElement.dataset.restoring = "yes";
+        await resume;
+      }
+      return match.call(this, key, options);
+    };
+  });
+  await button(page, "Rewind").click();
+  await button(page, "Restore checkpoint").click();
+  await expect(page.locator("html")).toHaveAttribute("data-restoring", "yes", slow);
+  await button(page, "New Agent PC").click();
+  await button(page, "Switch workspace: agent-pc 2").click();
+  await button(page, "agent-pc Agent PC").click();
+  await expect(button(page, "Rewind")).toBeEnabled();
+  await page.evaluate(() => window.dispatchEvent(new Event("release-restore")));
+  await shell(page, "echo retained-$attempt", "retained-2");
+  await off(page);
+});
+
+test("a downloaded Agent PC resumes from the workbench with no model access", async ({ page }, info) => {
+  const { calls, chunks } = await boot(page);
+  await sample(page);
+  await button(page, "Cancel").click();
+  await shell(page, "cd project; attempt=7; echo before-$attempt", "before-7");
+  await button(page, "Save machine").click();
+  const download = page.waitForEvent("download", slow);
+  await button(page, "Download snapshot").click();
+  const file = info.outputPath("basket.unt3os");
+  await (await download).saveAs(file);
+  await page.goto("/");
+  await expect(page.locator("footer .state")).toHaveText("Running", slow);
+  await page.locator('input[accept=".unt3os"]').setInputFiles(file);
+  await expect(page.getByRole("dialog")).toContainText("Only open files you trust");
+  await button(page, "Open workspace").click();
+  await expect(page.getByText("Restored snapshot", { exact: true })).toBeVisible(slow);
+  await expect(page.locator("footer:visible .state")).toHaveText("Running", slow);
+  await off(page);
+  await expect(page.getByLabel("Local model", { exact: true })).toHaveValue("");
+  await expect(button(page, "Rewind")).toBeDisabled();
+  await shell(page, "echo after-$attempt-$PWD", "after-7-/workspace/project");
+  await shell(page, "python3 -B test.py", "expected 7, got 2");
+  expect(calls).toEqual([]);
+  expect(chunks).toEqual([]);
 });
 
 test("guest root has no /Users mount and a Git ZIP edit exports the exact patch", async ({ page }, info) => {

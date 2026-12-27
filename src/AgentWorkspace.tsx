@@ -41,13 +41,19 @@ export function AgentWorkspace(props: {
   let terminal: XTerm;
   let shell: Pty | undefined;
   let task: AbortController | undefined;
+  let restore: AbortController | undefined;
+
+  function stop() {
+    task?.abort();
+    restore?.abort();
+  }
 
   function update(event: AgentEvent) {
     if (!signal.aborted) setEvents(log => [...log.slice(-99), event]);
   }
   const step = (text: string) => update({ kind: "step", text });
-  const available = () => props.active && !busy() && !running() && !signal.aborted &&
-    (status() === "Running" || status() === "Exited");
+  const idle = () => props.active && !busy() && !running() && !signal.aborted;
+  const available = () => idle() && (status() === "Running" || status() === "Exited");
   const fail = (cause: unknown) => {
     if (!signal.aborted) setError(cause instanceof Error ? cause.message : "Guest operation failed.");
   };
@@ -100,19 +106,20 @@ export function AgentWorkspace(props: {
     }
   }
 
-  async function action(label: string, operation: (pc: Guest) => Promise<void>) {
-    if (!guest || !available()) return;
+  async function action(label: string, operation: () => Promise<void>) {
+    if (!idle()) return;
     setBusy(label);
     setError("");
     try {
-      await operation(guest);
+      await operation();
     } catch (e) { fail(e); }
     finally { setBusy(""); }
   }
 
   function bring(file?: File) {
-    if (project()) return;
-    void action("Preparing project…", async pc => {
+    const pc = guest;
+    if (!pc || project() || !available()) return;
+    void action("Preparing project…", async () => {
       if (file) await importProject(pc, file, signal);
       else await sampleProject(pc, signal);
       setProject(file ? "archive" : "sample");
@@ -162,25 +169,28 @@ export function AgentWorkspace(props: {
     if (!file) return;
     void action("Restoring checkpoint…", async () => {
       const next = new AbortController();
-      const discard = () => next.abort();
-      signal.addEventListener("abort", discard, { once: true });
+      restore = next;
       try {
         const { state, screen } = await openSnapshot(file, next.signal);
         const tty = state.ttys?.[0];
         if (!tty) throw new Error("Missing checkpoint terminal.");
         const pc = await createGuest(next.signal, () => {}, state);
+        if (!props.active || signal.aborted) next.abort();
         next.signal.throwIfAborted();
-        signal.removeEventListener("abort", discard);
+        restore = undefined;
         props.replace({ guest: pc, lifetime: next, screen, cols: tty.cols, rows: tty.rows });
       } catch (e) {
-        discard();
+        if (next.signal.aborted) return;
+        next.abort();
         throw e;
-      } finally { signal.removeEventListener("abort", discard); }
+      } finally { restore = undefined; }
     });
   }
 
   function inspect() {
-    void action("Reading changes…", async pc => {
+    const pc = guest;
+    if (!pc || !available()) return;
+    void action("Reading changes…", async () => {
       const bytes = await projectPatch(pc, signal);
       const preview = new TextDecoder().decode(bytes).replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/gu,
         char => "\\u" + char.charCodeAt(0).toString(16).padStart(4, "0"));
@@ -189,10 +199,9 @@ export function AgentWorkspace(props: {
   }
 
   createEffect(() => props.active, active => {
-    if (!active) task?.abort();
+    if (!active) stop();
   });
   onSettled(() => {
-    const stop = () => task?.abort();
     const warn = (e: BeforeUnloadEvent) => {
       if (running()) { e.preventDefault(); e.returnValue = true; }
     };

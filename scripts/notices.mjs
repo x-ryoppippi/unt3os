@@ -25,6 +25,7 @@ const geist = await metadata("@fontsource-variable/geist");
 const mono = await metadata("@fontsource-variable/jetbrains-mono");
 const bundleLicences = await required("dist/.vite/license.md", "Vite bundled dependency licences");
 const upstreamNotices = await required("node_modules/unkernel/THIRD-PARTY.md", "Unkernel third-party notices");
+const projectLicence = await required("LICENSE", "unt3os licence");
 const unkernelGpl = await required("node_modules/unkernel/LICENSE", "Unkernel GPL licence text");
 const unkernelMit = await required("node_modules/unkernel/LICENSE-MIT", "Unkernel MIT licence text");
 const geistLicense = await required("node_modules/@fontsource-variable/geist/LICENSE", "Geist font licence text");
@@ -75,8 +76,9 @@ const sections = [
   section("t3os package selection · MIT", "Source: https://github.com/pingdotgg/t3os/blob/d40d76f0d684dceb67251a382da00bfffab57d78/stick/root/usr/local/lib/t3os/packages.sh\n\n" + t3Licence),
   section("Project guest init adaptation",
     "scripts/ubuntu/kw-init adapts the Unkernel Debian guest init at https://github.com/pithings/unkernel/blob/v0.3.0-261211-8c60aa6/guest/distro/debian/rootfs/usr/local/sbin/kw-init. The upstream file identifies Copyright (C) 2026 Pooya Parsa and SPDX-License-Identifier: GPL-2.0-or-later. See the GPL-2.0 text above and the pinned source for its licence header."),
-  section("Prototype distribution status",
-    "Private prototype. Before redistribution, confirm the project licence, review all served assets including embedded CLI dependencies, and collect any required notices, corresponding source, patches and build instructions."),
+  section("unt3os · MIT", projectLicence),
+  section("Distribution status",
+    "Before redistribution, review all served assets including embedded CLI dependencies, and collect any required notices, corresponding source, patches and build instructions."),
 ];
 const body = sections.join("\n");
 await mkdir(dirname(resolve(dist, "notices.txt")), { recursive: true });

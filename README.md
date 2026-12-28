@@ -234,3 +234,7 @@ UNT3OS_IMAGE_ORIGIN=https://images.example.test pnpm build
 UNT3OS_IMAGE_ORIGIN=https://images.example.test pnpm exec playwright test tests/r2.spec.ts
 pnpm build
 ```
+
+## Licence
+
+[MIT](LICENSE), except [kw-init](scripts/ubuntu/kw-init), which adapts Unkernel’s guest init and stays under GPL-2.0-or-later. The Linux images and other third-party software keep their own licences. See [THIRD-PARTY.md](THIRD-PARTY.md).

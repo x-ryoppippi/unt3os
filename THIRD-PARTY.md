@@ -1,6 +1,6 @@
 # Third-party software
 
-unt3os is a private browser workbench. The production build generates `dist/notices.txt` from the Vite report, installed licences, upstream notices and pinned guest inputs. It covers both guest profiles and the separately served OpenCode archive.
+unt3os is released under the [MIT licence](LICENSE). The components below keep their own licences. The production build generates `dist/notices.txt` from the Vite report, installed licences, upstream notices and pinned guest inputs. It covers both guest profiles and the separately served OpenCode archive.
 
 ## Unkernel
 
@@ -32,4 +32,4 @@ Vite's build.license output provides the licences for bundled dependencies. The 
 
 ## Before redistribution
 
-Confirm the project's own licence. Inventory all served assets, including both Ubuntu images, Unkernel and the optional CLI. Check embedded dependencies and package notices, and collect any required corresponding source, patches and build instructions. The generated inventory does not complete those checks.
+Inventory all served assets, including both Ubuntu images, Unkernel and the optional CLI. Check embedded dependencies and package notices, and collect any required corresponding source, patches and build instructions. The generated inventory does not complete those checks.

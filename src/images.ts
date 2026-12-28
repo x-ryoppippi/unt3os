@@ -105,7 +105,7 @@ async function prefetch(url: string, profile: DiskProfile, signal: AbortSignal, 
   const hint = boot[profile];
   const blocks = hint.sha256 === manifest.sha256 ? hint.blocks.filter(index => index < blockCount(manifest)) : [];
   let done = 0;
-  await pool(blocks, 8, async index => {
+  await pool(blocks, 32, async index => {
     await hold(url, manifest, index, signal);
     signal.throwIfAborted();
     progress(Math.floor(++done * 100 / blocks.length));

@@ -76,12 +76,15 @@ export async function createGuest(
   // The boot prefetch can outlast the boot itself.
   let loading = true;
   const report = (percent: number) => { if (loading) progress(percent); };
-  const [distro, { createKernel }] = await Promise.all([loadDisk(signal, report, profile), import("unkernel/web")]);
+  const sdk = import("unkernel/web");
+  // Download and compile the kernel while the disk gets ready.
+  const compiled = sdk.then(({ loadKernelModule }) => loadKernelModule(new URL(kernelUrl, location.href), { fetch: { cache: "default" }, signal }));
+  compiled.catch(() => {});
+  const [distro, { createKernel }] = await Promise.all([loadDisk(signal, report, profile), sdk]);
   signal.throwIfAborted();
   const vm = await createKernel({
     worker: true,
-    kernel: new URL(kernelUrl, location.href),
-    kernelFetch: { cache: "default" },
+    kernel: await compiled,
     distro,
     memoryMiB: profile === "agent" ? agentMemoryMiB : memoryMiB,
     memoryFallbackMiB: profile === "agent" ? [] : memoryFallbackMiB,

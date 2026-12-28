@@ -12,10 +12,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: image-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
   build:
     strategy:
@@ -27,6 +23,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
       - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
       - name: Build the image
         run: bash scripts/ubuntu/build.sh ${{ matrix.profile }}
@@ -37,3 +36,9 @@ jobs:
           compression-level: 0
           if-no-files-found: error
           retention-days: 7
+      - if: matrix.profile == 'agent'
+        name: Time the guest
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile --ignore-scripts
+          node scripts/bench-guest.mjs .cache/agent/agent.erofs | tee -a "$GITHUB_STEP_SUMMARY"

@@ -2,9 +2,9 @@
 
 **Give your T3 Code agent an offline Ubuntu PC in a tab on [Unkernel](https://github.com/pithings/unkernel).** If the agent breaks it, close the tab and open a new one.
 
-<a href="docs/unt3os.mp4"><img src="docs/unt3os.webp" width="480" alt="Short animation of small robots showing how unt3os works: while the spare PC parts stay in boxes, a T3 Code agent runs commands in an Ubuntu browser tab on Unkernel instead of a physical t3os PC. When the agent wrecks the tab with rm -rf /, the host computer stays untouched; closing the tab opens a fresh PC, or the live machine is saved, bug and all, to share as a file."></a>
+<a href="docs/unt3os.mp4"><img src="docs/unt3os.webp" width="480" alt="Short animation of small robots showing how unt3os works: computer parts (circuit board, processor, memory, fan) float in front of an open browser tab and fit into it one by one; a small robot then lands on top and the PC switches on. While the spare PC parts stay in boxes, a T3 Code agent runs commands in an Ubuntu browser tab on Unkernel instead of a physical t3os PC. When the agent wrecks the tab with rm -rf /, the host computer stays untouched; closing the tab opens a fresh PC, or the live machine is saved, bug and all, to share as a file."></a>
 
-Click the animation to play the 32-second video with sound.
+Click the animation to play the 35-second video with sound.
 
 [Start unt3os](#run-locally), then open [Agent PC](http://127.0.0.1:5213/agent) in the [T3 Code browser](https://github.com/pingdotgg/t3code/blob/main/docs/user/browser.md). Choose **Try sample**. The machine comes with Git, Python, Node and GCC. Your T3 Code agent can use it through the browser without installing a local model. You can also operate it yourself in Chrome.
 

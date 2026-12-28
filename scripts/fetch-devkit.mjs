@@ -21,6 +21,10 @@ const packages = lock.trim().split("\n").map(line => {
 });
 if (profile === "agent") {
   const node = JSON.parse(await readFile(new URL("./devkit/node.json", import.meta.url), "utf8"));
+  if (!/^\d+\.\d+\.\d+$/.test(node.version) || !Number.isSafeInteger(node.size) || !/^[a-f0-9]{64}$/.test(node.sha256) ||
+    node.url !== `https://nodejs.org/dist/v${node.version}/node-v${node.version}-linux-arm64.tar.gz`) {
+    throw new Error("Invalid Node.js pin");
+  }
   packages.push({ name: "node", size: node.size, sha256: node.sha256, url: node.url, path: join(cache, "node-linux-arm64.tar.gz") });
 }
 

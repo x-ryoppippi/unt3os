@@ -37,9 +37,9 @@ init="$repo_root/scripts/ubuntu/kw-init"
 [[ -x "$init" ]] || { printf 'Missing executable init: %s\n' "$init" >&2; exit 1; }
 
 node "$repo_root/scripts/fetch-devkit.mjs" "$profile"
-inputs=("$init" "$repo_root/scripts/devkit/$lock")
+inputs=("$init" "$repo_root/scripts/ubuntu/overlay.sh" "$repo_root/scripts/devkit/$lock")
 if [[ "$profile" == agent ]]; then
-  inputs+=("$repo_root/scripts/ubuntu/overlay.sh" "$repo_root/scripts/devkit/node.json")
+  inputs+=("$repo_root/scripts/ubuntu/check-agent.sh" "$repo_root/scripts/devkit/node.json")
 fi
 guest_digest=$(cat "${inputs[@]}" | shasum -a 256 | awk '{print $1}')
 image_id="ubuntu-${distro_version}-${image_digest:0:16}${guest_digest:0:16}"

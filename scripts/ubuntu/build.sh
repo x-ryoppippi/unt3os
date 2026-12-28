@@ -37,7 +37,7 @@ init="$repo_root/scripts/ubuntu/kw-init"
 [[ -x "$init" ]] || { printf 'Missing executable init: %s\n' "$init" >&2; exit 1; }
 
 node "$repo_root/scripts/fetch-devkit.mjs" "$profile"
-inputs=("$init" "$repo_root/scripts/ubuntu/overlay.sh" "$repo_root/scripts/ubuntu/order-tar.mjs"
+inputs=("$init" "$repo_root/scripts/ubuntu/overlay.sh" "$repo_root/scripts/ubuntu/link-first.mjs"
   "$repo_root/scripts/ubuntu/first-files.txt" "$repo_root/scripts/devkit/$lock")
 if [[ "$profile" == agent ]]; then
   inputs+=("$repo_root/scripts/ubuntu/check-agent.sh" "$repo_root/scripts/devkit/node.json")
@@ -52,9 +52,8 @@ docker run --rm --network none --platform linux/arm64 \
   --volume "$repo_root/scripts/devkit:/lock:ro" \
   --volume "$repo_root/.cache/devkit/debs:/debs:ro" \
   "$image" /bin/bash /build/overlay.sh "$image_id" "$lock" | docker cp - "$container_id:/"
-docker export --output "$tmp/exported.tar" "$container_id"
-node "$repo_root/scripts/ubuntu/order-tar.mjs" "$tmp/exported.tar" "$repo_root/scripts/ubuntu/first-files.txt" "$tmp/rootfs.tar"
-rm "$tmp/exported.tar"
+docker export --output "$tmp/rootfs.tar" "$container_id"
+node "$repo_root/scripts/ubuntu/link-first.mjs" "$tmp/rootfs.tar" "$repo_root/scripts/ubuntu/first-files.txt"
 
 nix_store_path=${EROFS_UTILS:-$(nix build --no-link --print-out-paths github:NixOS/nixpkgs/23bf3288d87fd6d46b0f2ef6e7050b770839f5d6#erofs-utils^out)}
 mkfs="$nix_store_path/bin/mkfs.erofs"

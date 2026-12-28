@@ -8,6 +8,7 @@ import type { ExecOptions, ExecResult, KernelSnapshot, Pty, WorkerKernel } from 
 import instructions from "../guest/AGENTS.md?raw";
 import agentSetup from "../guest/agent-setup.sh?raw";
 import agentGuide from "../guest/agent.md?raw";
+import seedScript from "../guest/seed.sh?raw";
 import project from "../guest/project.py?raw";
 import readme from "../guest/README.md?raw";
 import hello from "../guest/hello.sh?raw";
@@ -48,28 +49,18 @@ const workspace = { user: "root", cwd: "/workspace", env };
 type Contents = "demo" | "empty" | "agent";
 
 async function initialise(vm: WorkerKernel, contents: Contents, signal: AbortSignal) {
-  const root = { user: "root", cwd: "/" };
-  const setup = await vm.exec("/bin/sh", ["-ec", "mkdir -p /workspace /usr/local/bin; . /etc/os-release; printf '%s %s' \"$ID\" \"$(uname -m)\""], { ...root, signal });
-  if (setup.exitCode || setup.stdout !== "ubuntu aarch64") {
-    throw new Error(setup.stderr || "Unexpected Linux image: " + setup.stdout);
-  }
-
-  if (contents === "agent") {
-    const configured = await vm.exec("/bin/sh", ["-e"], { ...root, input: agentSetup, signal });
-    if (configured.exitCode !== 0) throw new Error("Could not prepare the Agent PC");
-  }
   const files = contents === "agent" ? {
     "/usr/local/bin/unt3os": tools,
     "/workspace/AGENTS.md": agentGuide,
     "/usr/local/lib/unt3os/project.py": project,
     "/usr/local/lib/unt3os/opencode.py": launcher,
   } : contents === "demo" ? seed : { "/usr/local/bin/unt3os": tools };
-  for (const [path, input] of Object.entries(files)) {
-    const saved = await vm.exec("/bin/sh", ["-c", 'cat > "$1"', "seed", path], { ...root, input, signal });
-    if (saved.exitCode !== 0) throw new Error(saved.stderr || "Could not prepare " + path);
-  }
-  const ready = await vm.exec("/bin/sh", ["-ec", 'chmod +x /usr/local/bin/unt3os; . /etc/os-release; printf "%s · %s · %s" "$PRETTY_NAME" "$(uname -m)" "$(uname -r)"'], { ...workspace, signal });
-  if (ready.exitCode !== 0) throw new Error(ready.stderr || "Could not initialise workspace");
+  const ready = await vm.exec(
+    "/bin/sh",
+    ["-ec", seedScript, "seed", contents === "agent" ? agentSetup : "", ...Object.entries(files).flat()],
+    { ...workspace, cwd: "/", signal },
+  );
+  if (ready.exitCode !== 0) throw new Error(ready.stderr || "Could not prepare the workspace");
   return ready.stdout;
 }
 

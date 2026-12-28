@@ -25,7 +25,7 @@ test("adds ordered hard links to an archive and changes nothing else", t => {
   const before = names();
   writeFileSync(list, "/z\n/missing\n/link\n/z\n/a\n");
   execFileSync(process.execPath, [script, archive, list], { stdio: "pipe" });
-  assert.deepEqual(names(), [...before, ".first/", ".first/0000", ".first/0001"]);
+  assert.deepEqual(names(), [...before, "./", ".first/", ".first/0000", ".first/0001"]);
 
   const result = join(root, "result");
   mkdirSync(result);

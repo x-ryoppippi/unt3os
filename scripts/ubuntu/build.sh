@@ -91,9 +91,9 @@ printf 'unt3os\n' | cmp - "$tmp/extracted/etc/hostname"
   exit 1
 }
 
-for file in usr/local/sbin/kw-init usr/lib/kw-distro usr/lib/kw-image etc/hosts etc/hostname etc/resolv.conf etc/machine-id; do
+for file in '' usr/local/sbin/kw-init usr/lib/kw-distro usr/lib/kw-image etc/hosts etc/hostname etc/resolv.conf etc/machine-id; do
   mode=0644
-  if [[ "$file" == usr/local/sbin/kw-init ]]; then mode=0755; fi
+  if [[ -z "$file" || "$file" == usr/local/sbin/kw-init ]]; then mode=0755; fi
   "$nix_store_path/bin/dump.erofs" --path="/$file" "$tmp/ubuntu.erofs" |
     awk -v mode="$mode" '/^Uid:/ && $2 == 0 && $4 == 0 && substr($6, 1, 4) == mode { valid=1 } END { exit !valid }' || {
     printf 'Unexpected owner or mode for %s\n' "$file" >&2

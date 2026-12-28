@@ -1,4 +1,6 @@
-// Appends hard links to the files a guest reads first, in a directory that sorts before all others.
+// Prepares an exported root filesystem archive for mkfs.erofs.
+// It gives the root directory an owner. Otherwise mkfs uses whoever runs the build.
+// It also appends hard links to the files a guest reads first, in a directory that sorts before all others.
 // mkfs.erofs stores compressed data in path order, once per inode, so those files end up side by side.
 import { open, readFile } from "node:fs/promises";
 
@@ -51,7 +53,7 @@ const wanted = [...new Set((await readFile(list, "utf8")).split("\n").map(clean)
   .filter(name => files.has(name) && Buffer.byteLength(name) <= 100);
 if (!wanted.length) throw new Error("No listed file is in the archive");
 const links = wanted.map((name, index) => entry(folder + "/" + String(index).padStart(4, "0"), "1", name));
-const added = Buffer.concat([entry(folder + "/", "5"), ...links, Buffer.alloc(2 * block)]);
+const added = Buffer.concat([entry("./", "5"), entry(folder + "/", "5"), ...links, Buffer.alloc(2 * block)]);
 await archive.write(added, 0, added.length, end);
 await archive.truncate(end + added.length);
 await archive.close();

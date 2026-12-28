@@ -5,7 +5,7 @@ export default {
   worker: {
     name: "unt3os",
     compatibilityDate: "2026-12-27",
-    domains: ["t3os.ryoppippi.com"],
+    domains: ["unt3os.ryoppippi.com", "t3os.ryoppippi.com"],
     previewUrls: false,
     assets: { notFoundHandling: "single-page-application" },
   },

@@ -28,6 +28,12 @@ while IFS=$'\t' read -r package version architecture size expected_sha256 url fi
   dpkg-deb -x "$deb" /
 done < "/lock/$2"
 
+# dpkg would compile the standard library in a postinst, which extraction skips.
+# Unchecked hashes keep the files valid under the image's fixed timestamps.
+PYTHONHASHSEED=0 python3 -m compileall -q -j 1 --invalidation-mode unchecked-hash \
+  -s /out/rootfs /out/rootfs/usr/lib/python3*/ >&2
+test -n "$(find /out/rootfs/usr/lib -path '*/python3*/__pycache__/argparse.*.pyc')"
+
 git --version >&2
 rg --version | head -n 1 >&2
 jq --version >&2

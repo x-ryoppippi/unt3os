@@ -49,6 +49,7 @@ export function Guide() {
       <h3>What is t3os?</h3>
       <p>t3os turns a spare PC into a dedicated Ubuntu machine for coding agents. Each session can have its own screen, and agents can install tools without waiting for a sudo password.</p>
       <p>unt3os is an independent project built on Unkernel. Agent PC brings selected tools and system limits from t3os to an ARM64 Ubuntu terminal. It runs while the tab is active. Save your work before leaving.</p>
+      <p><a href="/notices.txt" target="_blank" rel="noopener noreferrer">Third-party licences and source code</a></p>
     </dialog>
   );
 }

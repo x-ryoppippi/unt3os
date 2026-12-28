@@ -19,8 +19,8 @@
     "test:browser": "playwright test",
     "test:webmcp": "TEST_WEBMCP=1 playwright test tests/webmcp.spec.ts",
     "test": "pnpm run test:unit && pnpm build && pnpm run test:browser",
-    "deploy:check": "wrangler deploy --dry-run",
-    "deploy": "pnpm build && wrangler deploy"
+    "deploy:check": "cf deploy dist --dry-run",
+    "deploy": "pnpm build && cf deploy dist"
   },
   "dependencies": {
     "@fontsource-variable/geist": "6.0.0",
@@ -39,6 +39,7 @@
     "@playwright/test": "1.66.1",
     "@solidjs/vite-plugin": "3.0.1",
     "@types/node": "24.19.5",
+    "cf": "1.4.0",
     "typescript": "7.1.2",
     "vite": "8.4.6",
     "wrangler": "4.177.0"

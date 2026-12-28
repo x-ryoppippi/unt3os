@@ -80,8 +80,11 @@ const sections = [
   section("Project guest init adaptation",
     "scripts/ubuntu/kw-init adapts the Unkernel Debian guest init at https://github.com/pithings/unkernel/blob/v0.3.0-261211-8c60aa6/guest/distro/debian/rootfs/usr/local/sbin/kw-init. The upstream file identifies Copyright (C) 2026 Pooya Parsa and SPDX-License-Identifier: GPL-2.0-or-later. See the GPL-2.0 text above and the pinned source for its licence header."),
   section("unt3os · MIT", projectLicence),
-  section("Distribution status",
-    "Before redistribution, review all served assets including embedded CLI dependencies, and collect any required notices, corresponding source, patches and build instructions."),
+  section("Where to get the source code",
+    "Unkernel, including its Linux and BusyBox versions, patches and build scripts: " +
+    unkernel.repository.url.replace(/^git\+/u, "").replace(/\.git$/u, "") + "/tree/v" + unkernel.version + "\n\n" +
+    "Ubuntu packages are unmodified binaries. Their source packages are in the snapshot named in each package URL above and, for the base image, at https://launchpad.net/ubuntu/+source.\n\n" +
+    "The guest init is a shell script. The guest contains its source at /usr/local/sbin/kw-init."),
 ];
 const body = sections.join("\n");
 await mkdir(dirname(resolve(dist, "notices.txt")), { recursive: true });

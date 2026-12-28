@@ -199,18 +199,18 @@ The default build serves content-addressed files from the app origin, well below
 
 | Asset | First use | Bytes | Pieces |
 | --- | --- | ---: | ---: |
-| Workbench Ubuntu | Workbench, Compare shells or running a repro | 83,316,736 | 318 |
-| Agent PC Ubuntu | Opening an Agent PC | 195,502,080 | 746 |
+| Workbench Ubuntu | Workbench, Compare shells or running a repro | 89,296,896 | 341 |
+| Agent PC Ubuntu | Opening an Agent PC | 203,870,208 | 778 |
 | OpenCode 2.6.7 for Linux ARM64 | Authorised run after local model and checkpoint checks | 126,946,683 | 31 |
 
-When Cache Storage is available, the app stores the original disk blocks and CLI archive chunks in `unt3os-disk-v2`. It verifies each block against SHA-256 before reuse and replaces missing or stale blocks. A guest’s changes stay in memory. Browser eviction, private browsing and storage limits can cause a new download. The [R2 guide](docs/r2.md) covers serving the image from a public custom domain, CORS, caching and staging. This is optional.
+When Cache Storage is available, the app stores the original disk blocks and CLI archive chunks in a separate cache for each image. It verifies each block against SHA-256 before reuse and replaces missing or stale blocks. A guest’s changes stay in memory. Browser eviction, private browsing and storage limits can cause a new download. The [R2 guide](docs/r2.md) covers serving the image from a public custom domain, CORS, caching and staging. This is optional.
 
 ```sh
 pnpm build
 pnpm run deploy:check
 ```
 
-These commands build locally and dry-run Wrangler. Review the image distribution requirements in [THIRD-PARTY.md](THIRD-PARTY.md) before any public release. The separate `pnpm run deploy` command publishes the configured site. A build using R2 also needs the matching objects available on the configured origin.
+These commands build locally and dry-run the upload. `pnpm run deploy` builds the site and uploads it to [t3os.ryoppippi.com](https://t3os.ryoppippi.com/) from your machine. It needs a Cloudflare login with `pnpm exec cf auth login` and access to that domain. CI does not deploy. A fork changes `accountId`, `name` and `domains` in [cloudflare.config.ts](cloudflare.config.ts) first and checks the distribution requirements in [THIRD-PARTY.md](THIRD-PARTY.md). A build using R2 also needs the matching objects available on the configured origin.
 
 ## Verify
 

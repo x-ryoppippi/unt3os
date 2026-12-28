@@ -126,6 +126,26 @@ test("keeps another release's blocks until its last tab closes", async ({ contex
   await expect.poll(() => page.evaluate(name => caches.has(name), other)).toBe(false);
 });
 
+test("fills the disk for a new workspace after one with a stuck cache closes", async ({ page }) => {
+  await page.addInitScript(() => {
+    const match = Cache.prototype.match;
+    Cache.prototype.match = function (...args) {
+      const { dataset } = document.documentElement;
+      if (dataset.stuck === "no") return match.apply(this, args);
+      dataset.stuck = "yes";
+      return new Promise(() => {});
+    };
+  });
+  await page.goto("/");
+  await running(page);
+  await expect(page.locator("html")).toHaveAttribute("data-stuck", "yes");
+  await page.evaluate(() => { document.documentElement.dataset.stuck = "no"; });
+  page.once("dialog", dialog => dialog.accept());
+  await page.getByRole("button", { name: "Restart workspace" }).click();
+  await running(page);
+  await diskFilled(page, ubuntu);
+});
+
 test("never uses a corrupt block from the network", async ({ page }) => {
   await page.context().route("**/" + file(0), route => route.fulfill({ body: Buffer.alloc(blocks[0]!.size) }));
   await page.goto("/");

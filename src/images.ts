@@ -130,7 +130,12 @@ export function fillDisk(disk: HttpDiskSpec, profile: DiskProfile, signal: Abort
     });
     filled.add(profile);
   }).catch(() => {});
-  fills.set(profile, fill);
+  // Cache API operations cannot take a signal, so a closed workspace gives up its turn itself.
+  const closed = Promise.withResolvers<void>();
+  const stop = () => closed.resolve();
+  signal.addEventListener("abort", stop, { once: true });
+  void fill.then(() => signal.removeEventListener("abort", stop));
+  fills.set(profile, Promise.race([fill, closed.promise]));
 }
 
 async function loadAsset(profile: string, manifest: Manifest, signal: AbortSignal, progress: (percent: number) => void) {

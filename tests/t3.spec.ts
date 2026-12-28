@@ -128,26 +128,19 @@ test("cancelling the initial checkpoint leaves the command unstarted", async ({ 
   const unexpected = await boot(page);
   await command(page).fill("touch forbidden");
   await page.evaluate(() => {
-    const ready = Promise.withResolvers<void>();
-    window.addEventListener("release-deflate", () => ready.resolve(), { once: true });
-    const Original = CompressionStream;
-    window.CompressionStream = class extends Original {
-      constructor(format: CompressionFormat) {
-        super(format);
-        document.documentElement.dataset.deflating = "yes";
-        const input = new TransformStream<BufferSource, BufferSource>({
-          async transform(chunk, controller) { await ready.promise; controller.enqueue(chunk); },
-        });
-        void input.readable.pipeTo(this.writable).catch(() => {});
-        Object.defineProperty(this, "writable", { value: input.writable });
-        window.CompressionStream = Original;
-      }
-    };
+    const post = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (this: Worker, ...args: unknown[]) {
+      const send = () => Reflect.apply(post, this, args);
+      if ((args[0] as { t?: string } | undefined)?.t !== "snapshot") return send();
+      Worker.prototype.postMessage = post;
+      document.documentElement.dataset.capturing = "yes";
+      window.addEventListener("release-snapshot", send, { once: true });
+    } as typeof post;
   });
   await button(page, "Run in guest").click();
-  await expect(page.locator("html")).toHaveAttribute("data-deflating", "yes", slow);
+  await expect(page.locator("html")).toHaveAttribute("data-capturing", "yes", slow);
   await button(page, "Stop").click();
-  await page.evaluate(() => window.dispatchEvent(new Event("release-deflate")));
+  await page.evaluate(() => window.dispatchEvent(new Event("release-snapshot")));
   await expect(page.getByRole("alert")).toBeVisible();
   expect(await page.getByRole("alert").textContent()).toContain("Stopped before running the command.");
   await expect(button(page, "Rewind")).toBeDisabled();

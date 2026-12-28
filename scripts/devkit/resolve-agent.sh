@@ -13,7 +13,7 @@ EOF
 apt-get -o Acquire::https::CaInfo=/tmp/ubuntu-root.pem -o Acquire::Languages=none update --error-on=any >&2
 apt-get --print-uris --yes --no-install-recommends -o Acquire::ForceHash=sha256 install \
   git jq ripgrep python3 curl wget fd-find tmux unzip sqlite3 python-is-python3 \
-  gcc libc6-dev make patch diffutils nodejs file bc time hyperfine |
+  gcc libc6-dev make patch diffutils file bc time hyperfine |
 awk -F ' ' '/^\047https:/ {
   split($2, fields, "_")
   gsub(/%3a/, ":", fields[2])

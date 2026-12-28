@@ -10,6 +10,7 @@ test "$(fd '^hello\.c$')" = hello.c
 python -c 'import zipfile; zipfile.ZipFile("hello.zip", "w").write("hello.c")'
 unzip -p hello.zip hello.c | diff - hello.c
 curl -fsS "file://$PWD/hello.c" | diff - hello.c
+test "$(node -p 'const v = process.config.variables; v.node_use_node_snapshot && v.node_use_node_code_cache')" = true
 node --jitless -e 'require("node:fs").writeFileSync("answer.sql", "select 6 * 7;")'
 test "$(sqlite3 :memory: < answer.sql)" = 42
 test "$(bc <<< '6*7')" = 42

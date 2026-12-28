@@ -34,6 +34,7 @@ const buildScript = await required("scripts/ubuntu/build.sh", "Ubuntu guest buil
 const images = JSON.parse(await required("scripts/images.json", "Ubuntu image pins"));
 const devkit = await required("scripts/devkit/packages.lock", "Ubuntu development package lock");
 const agentPackages = await required("scripts/devkit/agent.lock", "Agent PC package lock");
+const node = JSON.parse(await required("scripts/devkit/node.json", "Node.js pin"));
 const t3Licence = await required("scripts/devkit/t3os.LICENSE", "t3os licence");
 const opencode = JSON.parse(await required("scripts/opencode/release.json", "OpenCode release"));
 const opencodeLicence = await required("scripts/opencode/LICENSE", "OpenCode licence");
@@ -67,6 +68,8 @@ const sections = [
     "The following locks list additions extracted outside the base dpkg database. For source, use apt source <source-package>=<source-version> with matching Ubuntu deb-src indices. See scripts/devkit/resolve-agent.sh for the snapshot suites and components. Check base versions separately."),
   packageSection("ubuntu", devkit),
   packageSection("agent", agentPackages),
+  section("Node.js " + node.version + " in the agent image", "Archive: " + node.url + "\nArchive SHA-256: " + node.sha256 +
+    "\nThe licence and bundled component notices are at /usr/share/doc/nodejs/copyright in the guest."),
   section("Optional CLI · " + opencode.name + " " + opencode.version + " · " + opencode.license,
     "Served separately from both guest images.\n" +
     "Archive: https://registry.npmjs.org/" + opencode.name + "/-/" + opencode.name.split("/").at(-1) + "-" + opencode.version + ".tgz\n" +

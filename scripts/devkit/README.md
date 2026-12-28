@@ -10,7 +10,9 @@ The agent selection follows the [t3os base packages](https://github.com/pingdotg
 by T3 Tools Inc. See [the upstream MIT licence](t3os.LICENSE). Ubuntu packages
 retain their own licences under `/usr/share/doc`. The offline profile omits
 desktop, hardware and remote services. It uses GCC, libc headers, Make, diff
-and patch for C, plus Node.js for local JavaScript. It omits G++, npm and pip.
+and patch for C, plus the official Node.js build pinned in `node.json` for
+local JavaScript. Ubuntu's own build starts far more slowly because it omits
+Node's start-up snapshot and code cache. It omits G++, npm and pip.
 Use `node --jitless app.js` where executable memory is limited. This disables
 WebAssembly. The aliases `cc` and `fd` point to GCC and fdfind respectively.
 

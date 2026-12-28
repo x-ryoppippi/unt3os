@@ -19,6 +19,10 @@ const packages = lock.trim().split("\n").map(line => {
   }
   return { name, size: Number(bytes), sha256, url, path: join(cache, file) };
 });
+if (profile === "agent") {
+  const node = JSON.parse(await readFile(new URL("./devkit/node.json", import.meta.url), "utf8"));
+  packages.push({ name: "node", size: node.size, sha256: node.sha256, url: node.url, path: join(cache, "node-linux-arm64.tar.gz") });
+}
 
 function verify(pkg, bytes) {
   if (bytes.length !== pkg.size || createHash("sha256").update(bytes).digest("hex") !== pkg.sha256) {
@@ -60,4 +64,4 @@ if (!(await lstat(cache)).isDirectory()) throw new Error("Invalid package cache 
 for (let i = 0; i < packages.length; i += 5) {
   await Promise.all(packages.slice(i, i + 5).map(prepare));
 }
-console.log("Verified " + packages.length + " Ubuntu development packages.");
+console.log("Verified " + packages.length + " development packages.");

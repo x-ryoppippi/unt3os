@@ -51,6 +51,15 @@ test "$(git -C "$test_dir" log -1 --format=%s)" = tool-check
 test -z "$(git -C "$test_dir" status --porcelain)"
 
 if [[ "$2" == agent.lock ]]; then
+  # Ubuntu builds Node without its start-up snapshot and code cache, so every launch compiles Node's own library.
+  echo "$(jq -r .sha256 /lock/node.json)  /debs/node-linux-arm64.tar.gz" | sha256sum --check --status
+  prefix=node-v$(jq -r .version /lock/node.json)-linux-arm64
+  tar -xzf /debs/node-linux-arm64.tar.gz -C "$test_dir" "$prefix/bin/node" "$prefix/LICENSE"
+  for root in /out/rootfs ''; do
+    install -m 0755 "$test_dir/$prefix/bin/node" "$root/usr/bin/node"
+    install -D -m 0644 "$test_dir/$prefix/LICENSE" "$root/usr/share/doc/nodejs/copyright"
+    ln -s node "$root/usr/bin/nodejs"
+  done
   for root in /out/rootfs ''; do
     ln -s fdfind "$root/usr/bin/fd"
     ln -s gcc "$root/usr/bin/cc"

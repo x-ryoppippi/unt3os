@@ -130,13 +130,13 @@ test("stages remote assets by image digest and rewrites only connect-src", async
 
 test("repeated staging produces the same cache rules and origin policy", async t => {
   for (const origin of ["", "https://images.example.test"]) {
-    const { root, manifest, images } = await fixture(t);
+    const { root, images } = await fixture(t);
     const path = join(root, "dist/_headers");
     await deliverAssets({ root, origin, ...images });
     const first = await readFile(path, "utf8");
     await deliverAssets({ root, origin, ...images });
     assert.equal(await readFile(path, "utf8"), first);
-    assert.equal(first.match(/^\/runtime\//gm)?.length ?? 0, origin ? 0 : manifest.chunks.length);
+    assert.doesNotMatch(first, /^\/runtime\//m);
     assert.equal(first.match(/^\/assets\//gm)?.length, 1);
   }
 });
@@ -207,7 +207,7 @@ async function bothImages(t) {
 
 const filenames = manifest => manifest.chunks.map(chunk => chunk.sha256 + ".bin");
 
-test("bundles the exact union once and emits one cache rule per unique chunk", async t => {
+test("bundles the exact union once and leaves image blocks out of the limited cache rules", async t => {
   const { root, ubuntu, agent, images } = await bothImages(t);
   const expected = new Set([...filenames(ubuntu), ...filenames(agent)]);
   for (let pass = 0; pass < 2; pass++) {
@@ -215,7 +215,7 @@ test("bundles the exact union once and emits one cache rule per unique chunk", a
     assert.deepEqual(new Set(result.files), expected);
     assert.deepEqual(new Set(await readdir(join(root, "dist/runtime"))), expected);
     const headers = await readFile(join(root, "dist/_headers"), "utf8");
-    assert.deepEqual(headers.match(/^\/runtime\/.+$/gm), [...expected].sort().map(name => "/runtime/" + name));
+    assert.deepEqual(headers.match(/^\/\S+$/gm), ["/*", "/assets/app-abc.js"]);
   }
 });
 

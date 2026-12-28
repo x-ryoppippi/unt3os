@@ -178,7 +178,7 @@ async function copyAssets(root, segments, assets) {
   return destination;
 }
 
-async function deliveryHeaders(root, origin, assets) {
+async function deliveryHeaders(root, origin) {
   const source = join(await directoryAt(root, ["public"]), "_headers");
   const template = (await readRegularFile(source, "Cloudflare headers template")).toString("utf8");
   const headers = rewriteConnectSrc(template, origin);
@@ -187,13 +187,11 @@ async function deliveryHeaders(root, origin, assets) {
     if (!entry.isFile()) throw new Error("Expected a regular static asset: " + entry.name);
     return "assets/" + entry.name;
   });
-  if (!origin) {
-    for (const name of assets.keys()) filenames.push("runtime/" + name);
-  }
 
   // A missing asset can resolve to the HTML shell, so wildcard cache rules would persist stale HTML.
+  // Cloudflare keeps only 100 rules, too few for image blocks, which the browser keeps in Cache Storage.
   const rules = filenames.sort().map(name => {
-    if (!/^(assets|runtime)\/[\w.-]+$/.test(name)) throw new Error("Unexpected asset path: " + name);
+    if (!/^assets\/[\w.-]+$/.test(name)) throw new Error("Unexpected asset path: " + name);
     return "/" + name + "\n  Cache-Control: public, max-age=31536000, immutable\n";
   });
   const output = headers + "\n" + rules.join("\n");
@@ -220,7 +218,7 @@ export async function deliverAssets({
   if (opencodeSha256 !== undefined) images.push(await loadAssets(projectRoot, "opencode", opencodeSha256, assets));
 
   const remote = normalizedOrigin !== "";
-  const headers = await deliveryHeaders(projectRoot, normalizedOrigin, assets);
+  const headers = await deliveryHeaders(projectRoot, normalizedOrigin);
   const directories = [];
   if (remote) {
     for (const image of images) {

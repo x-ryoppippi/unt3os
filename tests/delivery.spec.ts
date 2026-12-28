@@ -39,7 +39,6 @@ for (const [name, manifest] of Object.entries({ ubuntu, agent, opencode })) {
     const chunk = manifest.chunks[0]!;
     const full = await request.get("/runtime/" + chunk.sha256 + ".bin");
     expect(full.status()).toBe(200);
-    expect(full.headers()["cache-control"]).toContain("immutable");
     const bytes = await full.body();
     expect(bytes.byteLength).toBe(chunk.size);
     expect(createHash("sha256").update(bytes).digest("hex")).toBe(chunk.sha256);

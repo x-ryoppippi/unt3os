@@ -84,6 +84,16 @@ runpy.run_path(sys.argv[0], run_name="__main__")`, script], {
   assert.equal(cli("patch").length, 0);
 });
 
+test("a sample that fails halfway leaves nothing behind", t => {
+  const { cwd } = fixture(t);
+  const bin = join(cwd, "bin");
+  mkdirSync(bin);
+  writeFileSync(join(bin, "git"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+  const result = spawnSync("sh", ["-ec", sampleScript], { cwd, env: { PATH: bin + ":" + process.env.PATH } });
+  assert.notEqual(result.status, 0);
+  assert.deepEqual(readdirSync(cwd), ["bin"]);
+});
+
 test("the built-in task has a failing test and cannot replace an existing project", t => {
   const { cwd, project, cli, sample } = fixture(t);
   assert.equal(sample(), 0);

@@ -2,7 +2,7 @@
 umask 022
 export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
 if [ -e project ] || [ -L project ]; then exit 1; fi
-temp=$(mktemp -d ./.import-XXXXXX)
+temp=$(mktemp -d "$PWD/.import-XXXXXX")
 trap 'rm -rf "$temp"' EXIT
 mkdir "$temp/tree"
 cat > "$temp/tree/cart.py" <<'EOF'

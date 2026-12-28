@@ -99,6 +99,7 @@ pnpm dev
 Open [Agent PC](http://127.0.0.1:5213/agent) or [the lighter workbench](http://127.0.0.1:5213/). Use a recent Chromium browser with WebAssembly JSPI, shared memory and cross-origin isolation. Serve over HTTPS or loopback. HTML previews also require the HTML Sanitizer API. A plain server without the isolation headers will not boot the guest.
 
 - `pnpm image` rebuilds both Ubuntu disks, prepares their chunks and fetches the verified OpenCode package. `pnpm assets` can reuse verified local inputs.
+- `node scripts/trace-boot.mjs` records the blocks a boot reads in `src/bootBlocks.json`. Run it after changing an image.
 - `pnpm build` type-checks, bundles the app and prepares a static `dist/` with notices.
 - `pnpm preview` runs that build under local Wrangler. Use the loopback URL it prints.
 
@@ -194,15 +195,15 @@ Reads are enabled until disconnected. A write or run needs approval each time. S
 
 The UI uses Solid 2 and TanStack Router. A browser Web Worker runs the Unkernel WASM. [Cloudflare static assets](https://developers.cloudflare.com/workers/static-assets/) serve the application without an application Worker script or backend API. Keep `_headers` and SPA routing intact on a dedicated origin.
 
-The default build serves content-addressed files from the app origin in 4 MiB chunks, below the [25 MiB static asset limit](https://developers.cloudflare.com/workers/platform/limits/). The browser downloads the selected disk, checks its integrity and constructs a local Blob for range reads. It also fetches the shared Unkernel runtime. No remote Range endpoint is needed.
+The default build serves content-addressed files from the app origin, well below the [25 MiB static asset limit](https://developers.cloudflare.com/workers/platform/limits/). The Ubuntu disks are split into 256 KiB blocks and the OpenCode package into 4 MiB chunks. A service worker answers the guest's disk reads in the browser and downloads only the blocks asked for, checking each against SHA-256. The page requests the blocks a boot needs in parallel, then fills in the rest of the disk in the background. If a service worker is unavailable, the browser downloads and checks the whole disk first and reads it from a local Blob. It also fetches the shared Unkernel runtime. No remote Range endpoint is needed.
 
-| Asset | First use | Bytes | Chunks |
+| Asset | First use | Bytes | Pieces |
 | --- | --- | ---: | ---: |
-| Workbench Ubuntu | Workbench, Compare shells or running a repro | 83,316,736 | 20 |
-| Agent PC Ubuntu | Opening an Agent PC | 195,502,080 | 47 |
+| Workbench Ubuntu | Workbench, Compare shells or running a repro | 83,316,736 | 318 |
+| Agent PC Ubuntu | Opening an Agent PC | 195,502,080 | 746 |
 | OpenCode 2.6.7 for Linux ARM64 | Authorised run after local model and checkpoint checks | 126,946,683 | 31 |
 
-When Cache Storage is available, the page stores the original disk and CLI archive blocks in `unt3os-images-v1`. It verifies each block against SHA-256 before reuse and replaces missing or stale blocks. A guest’s changes stay in memory. Browser eviction, private browsing and storage limits can cause a new download. The [R2 guide](docs/r2.md) covers serving the image from a public custom domain, CORS, caching and staging. This is optional.
+When Cache Storage is available, the app stores the original disk blocks and CLI archive chunks in `unt3os-disk-v2`. It verifies each block against SHA-256 before reuse and replaces missing or stale blocks. A guest’s changes stay in memory. Browser eviction, private browsing and storage limits can cause a new download. The [R2 guide](docs/r2.md) covers serving the image from a public custom domain, CORS, caching and staging. This is optional.
 
 ```sh
 pnpm build

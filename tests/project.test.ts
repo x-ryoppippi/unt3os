@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { test, type TestContext } from "node:test";
 import { importProject, projectPatch } from "../src/project.ts";
 
 const script = resolve("guest/project.py");
+const sampleScript = readFileSync("guest/sample.sh", "utf8");
 
 function fixture(t: TestContext) {
   const root = resolve(".cache/project-fixtures");
@@ -31,7 +32,8 @@ function fixture(t: TestContext) {
   const zip = (body: string) => run("python3", ["-I", "-c", `import sys,zipfile
 with zipfile.ZipFile(sys.stdout.buffer,"w",zipfile.ZIP_DEFLATED) as z:
  ${body}`]);
-  return { cwd, project, git, cli, zip };
+  const sample = () => spawnSync("sh", ["-ec", sampleScript], { cwd, env: { PATH: process.env.PATH } }).status;
+  return { cwd, project, git, cli, zip, sample };
 }
 
 test("Git ZIP round trip preserves the index and includes committed and working changes", (t) => {
@@ -83,15 +85,16 @@ runpy.run_path(sys.argv[0], run_name="__main__")`, script], {
 });
 
 test("the built-in task has a failing test and cannot replace an existing project", t => {
-  const { project, cli } = fixture(t);
-  cli("sample");
+  const { cwd, project, cli, sample } = fixture(t);
+  assert.equal(sample(), 0);
   const check = (...flags: string[]) => spawnSync("python3", ["-B", ...flags, "test.py"], { cwd: project, encoding: "utf8" });
   for (const failure of [check(), check("-O")]) {
     assert.equal(failure.status, 1);
     assert.equal(failure.stderr, "FAIL [2, 5] expected 7, got 2\n");
   }
   writeFileSync(join(project, "cart.py"), "def total(items):\n    return sum(items)\n");
-  cli("sample", undefined, true);
+  assert.notEqual(sample(), 0);
+  assert.deepEqual(readdirSync(cwd), ["project"]);
   assert.match(check().stdout, /PASS  3 baskets/);
   const diff = cli("patch").toString();
   assert.match(diff, /\+    return sum\(items\)/);

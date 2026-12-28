@@ -86,7 +86,12 @@ export function snapshotStem(name: string) {
 
 export type Snapshot = { state: KernelSnapshot; screen: string };
 
-export async function snapshotFile({ state, screen }: Snapshot, signal?: AbortSignal) {
+/** A snapshot to keep in memory. Compressing one takes seconds, so only a very large one is worth the wait. */
+export function checkpointFile(snapshot: Snapshot, signal?: AbortSignal) {
+  return snapshotFile(snapshot, signal, 256 * MiB);
+}
+
+export async function snapshotFile({ state, screen }: Snapshot, signal?: AbortSignal, rawLimit = 0) {
   const { encodeSnapshot } = await import("unkernel/web");
   signal?.throwIfAborted();
   const disks = state.disks.map(disk => ({ ...disk, name: diskProfile(disk) }));
@@ -96,7 +101,9 @@ export async function snapshotFile({ state, screen }: Snapshot, signal?: AbortSi
   const { chunks, screen: saved } = parseHeader(bytes.subarray(12, offset));
   if (saved !== screen) invalid();
   if (!(bytes.buffer instanceof ArrayBuffer) || bytes.length !== offset + chunks * (4 + pageBytes)) invalid();
-  const compressed = new Blob([bytes.buffer]).stream().pipeThrough(new CompressionStream("gzip"), { signal });
+  const raw = new Blob([bytes.buffer]);
+  if (raw.size <= rawLimit) return raw;
+  const compressed = raw.stream().pipeThrough(new CompressionStream("gzip"), { signal });
   const file = await new Response(compressed).blob();
   if (file.size > maxFile) throw new Error("Snapshot is too large");
   return file;
@@ -105,7 +112,9 @@ export async function snapshotFile({ state, screen }: Snapshot, signal?: AbortSi
 export async function openSnapshot(file: Blob, signal?: AbortSignal): Promise<Snapshot> {
   signal?.throwIfAborted();
   if (file.size > maxFile) throw new Error("Snapshot is too large");
-  const reader = file.stream().pipeThrough(new DecompressionStream("gzip"), { signal }).getReader();
+  const start = new Uint8Array(await file.slice(0, magic.length).arrayBuffer());
+  const raw = magic.every((byte, i) => start[i] === byte);
+  const reader = (raw ? file.stream() : file.stream().pipeThrough(new DecompressionStream("gzip"), { signal })).getReader();
   let remaining: Uint8Array = new Uint8Array();
   async function fill(target: Uint8Array) {
     let offset = 0;

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { gzipSync, gunzipSync } from "node:zlib";
 import pins from "../scripts/images.json" with { type: "json" };
-import { agentMemoryMiB, diskProfile, openSnapshot, snapshotFile, snapshotStem } from "../src/snapshot.ts";
+import { agentMemoryMiB, checkpointFile, diskProfile, openSnapshot, snapshotFile, snapshotStem } from "../src/snapshot.ts";
 
 test("snapshot stems keep safe punctuation without hidden paths or direction controls", () => {
   assert.equal(snapshotStem("  実験 2.1  "), "実験 2.1");
@@ -46,6 +46,16 @@ test("a compressed snapshot carries the sparse memory and terminal without a bro
   const raw = gunzipSync(new Uint8Array(await file.arrayBuffer()));
   assert.equal(raw.includes("blob:"), false);
   assert.equal(raw.readUInt32LE(12 + raw.readUInt32LE(8)), 1);
+});
+
+test("a checkpoint skips compression and restores the same machine", async () => {
+  const { state } = await openSnapshot(packed());
+  const file = await checkpointFile({ state, screen: "prompt" });
+  assert.equal(await file.slice(0, 8).text(), "KWSNAP1\n");
+  const restored = await openSnapshot(file);
+  assert.equal(restored.screen, "prompt");
+  assert.equal(restored.state.memory[65536], 42);
+  await assert.rejects(openSnapshot(file.slice(0, file.size - 1)), /incomplete/iu);
 });
 
 test("agent snapshots must pair the agent disk with the larger memory profile", async () => {

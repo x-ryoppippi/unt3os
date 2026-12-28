@@ -2,7 +2,7 @@ import type { GuestCommands } from "./guest";
 
 const limit = 8 * 1024 * 1024;
 
-async function run(guest: GuestCommands, action: "import" | "patch" | "sample", signal: AbortSignal, input?: Uint8Array) {
+async function run(guest: GuestCommands, action: "import" | "patch", signal: AbortSignal, input?: Uint8Array) {
   signal.throwIfAborted();
   try {
     const result = await guest.execBytes("/usr/bin/python3", ["-I", "/usr/local/lib/unt3os/project.py", action], {
@@ -12,14 +12,9 @@ async function run(guest: GuestCommands, action: "import" | "patch" | "sample", 
   } catch {
     signal.throwIfAborted();
   }
-  if (action === "sample") throw new Error("The sample needs a fresh PC with no existing project.");
   throw new Error(action === "import"
     ? "Import failed. Use a fresh workspace and a safe Git ZIP with up to 1,000 files and 24 MiB expanded."
     : "Export failed. Check the project baseline, file paths and 8 MiB patch limit.");
-}
-
-export async function sampleProject(guest: GuestCommands, signal: AbortSignal): Promise<void> {
-  await run(guest, "sample", signal);
 }
 
 export async function importProject(guest: GuestCommands, file: File, signal: AbortSignal): Promise<void> {

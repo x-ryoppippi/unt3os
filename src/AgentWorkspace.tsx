@@ -7,8 +7,9 @@ import { downloadFile } from "./download";
 import { createGuest, type Guest, type RestoredWorkspace } from "./guest";
 import { loadOpenCode } from "./images";
 import { checkModel } from "./localModel";
-import { importProject, projectPatch, sampleProject } from "./project";
-import { openSnapshot, snapshotFile, snapshotStem } from "./snapshot";
+import { importProject, projectPatch } from "./project";
+import { sampleProject } from "./sampleProject";
+import { checkpointFile, openSnapshot, snapshotStem } from "./snapshot";
 import { Snapshots, type SnapshotIntent } from "./Snapshots";
 import { runCommand, visibleText, type CommandResult } from "./t3";
 import { restoreScreen, saveScreen } from "./Terminal";
@@ -133,7 +134,7 @@ export function AgentWorkspace(props: {
   async function saveCheckpoint(pc: Guest, active: AbortSignal) {
     setBusy("Saving checkpoint…");
     const state = await pc.snapshot(active);
-    const saved = await snapshotFile({ state, screen: saveScreen(terminal) }, active);
+    const saved = await checkpointFile({ state, screen: saveScreen(terminal) }, active);
     active.throwIfAborted();
     setCheckpoint(saved);
     step("Checkpoint saved. You can rewind this PC after the run.");

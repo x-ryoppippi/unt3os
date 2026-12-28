@@ -38,7 +38,7 @@ const tools = {
   ubuntu: ["git --version", "python3 -c 'import json, pathlib, sys'", "jq --version", "rg --version"],
   agent: [
     "git init -q t; cd t; echo a > a; git add a; git -c user.name=a -c user.email=a@b commit -qm a; git diff HEAD; git status",
-    "python3 -I -c 'import argparse, io, json, os, pathlib, re, subprocess, tempfile, unittest, zipfile'",
+    "mktemp -d; python3 -I -c 'import argparse, io, json, os, pathlib, re, subprocess, tempfile, unittest, zipfile'",
     "node -e 0",
     "echo 'int main(void){return 0;}' > a.c; gcc a.c -o a",
     "rg --version; jq --version",

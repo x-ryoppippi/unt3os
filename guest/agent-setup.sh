@@ -1,8 +1,8 @@
 #!/bin/sh
 set -eu
 
-[ "$(cat /usr/lib/kw-distro)" = ubuntu ]
-mkdir -p /usr/local/lib/unt3os
+read -r distro < /usr/lib/kw-distro
+[ "$distro" = ubuntu ]
 /run/kw-lower/bin/busybox ip link set lo up
 
 # t3os uses these limits for repositories with many files and language servers.

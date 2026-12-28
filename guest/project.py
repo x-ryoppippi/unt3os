@@ -9,7 +9,6 @@ import subprocess
 import sys
 import tempfile
 import unicodedata
-import zipfile
 
 PROJECT = Path.cwd() / "project"
 BASE = "refs/unt3os/base"
@@ -137,21 +136,9 @@ def prepare():
         root.rename(PROJECT)
 
 
-def sample():
-    with prepare() as root:
-        (root / "cart.py").write_text("def total(items):\n    return len(items)\n")
-        (root / "test.py").write_text(
-            "from cart import total\n\n"
-            "for basket, expected in [([2, 5], 7), ([], 0), ([4, 4, 1], 9)]:\n"
-            "    actual = total(basket)\n"
-            "    if actual != expected:\n"
-            "        raise SystemExit(f'FAIL {basket} expected {expected}, got {actual}')\n"
-            "print('PASS  3 baskets')\n"
-        )
-        (root / ".gitignore").write_text("__pycache__/\n")
-
-
 def unpack():
+    import zipfile
+
     data = sys.stdin.buffer.read(ARCHIVE + 1)
     # ZipFile allocates every central directory entry before we can inspect it.
     require(len(data) <= ARCHIVE and data.count(b"PK\x01\x02") <= 2 * FILES)
@@ -223,6 +210,6 @@ if __name__ == "__main__":
         if command == "patch":
             sys.stdout.buffer.write(patch())
         else:
-            {"import": unpack, "baseline": baseline, "sample": sample}[command]()
+            {"import": unpack, "baseline": baseline}[command]()
     except Exception:
         sys.exit("Project operation failed. Check the project, paths and size limits.")

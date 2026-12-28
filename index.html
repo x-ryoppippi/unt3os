@@ -2,6 +2,8 @@
 <html lang="en-GB">
   <head>
     <meta charset="UTF-8" />
+    <!-- Cloudflare adds a nonce for its own scripts to the header policy. They read the full URL, which holds the script in a repro link. -->
+    <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:" />
     <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content" />
     <meta name="theme-color" content="#110f15" />
     <meta name="description" content="Give OpenCode a Linux PC in a browser tab. Run it as guest root, duplicate or rewind the machine and take back a Git patch." />

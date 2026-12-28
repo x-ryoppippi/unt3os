@@ -76,3 +76,19 @@ test("never caches missing assets as immutable HTML", async ({ request }) => {
     expect(result.headers()["cache-control"] ?? "").not.toContain("immutable");
   }
 });
+
+test("blocks a script that the host injects with its own nonce", async ({ page }) => {
+  let injected = "";
+  await page.route("**/injected.js", route => { injected = route.request().url(); return route.fulfill({ contentType: "text/javascript", body: "" }); });
+  await page.route("**/guide", async route => {
+    const response = await route.fetch();
+    const headers = response.headers();
+    headers["content-security-policy"] = headers["content-security-policy"]!.replace("script-src 'self'", "script-src 'self' 'nonce-host'");
+    const script = "<script nonce=\"host\">window.hostScript = true; document.head.append(Object.assign(document.createElement('script'), { src: '/injected.js' }))</script>";
+    await route.fulfill({ response, headers, body: (await response.text()).replace("</head>", script + "</head>") });
+  });
+  await page.goto("/guide");
+  await expect(page.getByRole("dialog", { name: "Workspace guide" })).toBeVisible();
+  expect(await page.evaluate(() => "hostScript" in window)).toBe(false);
+  expect(injected).toBe("");
+});

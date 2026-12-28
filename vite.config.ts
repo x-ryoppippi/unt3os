@@ -30,7 +30,7 @@ export default defineConfig({
       name: "public-files",
       apply: "build",
       generateBundle() {
-        for (const fileName of ["_headers", "mark.svg"]) {
+        for (const fileName of ["_headers", "mark.svg", "og.jpg"]) {
           this.emitFile({ type: "asset", fileName, source: readFileSync("public/" + fileName) });
         }
       },

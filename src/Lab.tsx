@@ -293,7 +293,7 @@ export default function Lab() {
         <p>Anyone with the link can read <code>run.sh</code> and <code>input.txt</code>. Keep secrets out. The code is compressed into the link and may appear in browser history.</p>
         <Show when={url()}>
           <input aria-label="Reproduction link" ref={link} readonly value={url()} onFocus={e => e.currentTarget.select()} />
-          <p>{url().length.toLocaleString("en-GB")} characters · gzip · no upload</p>
+          <p>{url().length.toLocaleString("en-GB")} characters · gzip</p>
           <button class="primary" onClick={() => void copy()}>{copied() ? <Check /> : <Copy />}{copied() ? "Copied" : "Copy link"}</button>
         </Show>
         <Show when={linkError()}><p role="alert" class="error">{linkError()}</p></Show>

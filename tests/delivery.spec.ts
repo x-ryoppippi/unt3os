@@ -21,6 +21,9 @@ test("serves the UI with Unkernel's required browser capabilities", async ({ req
   const csp = headers["content-security-policy"];
   expect(csp, "the deployed page should have a restrictive CSP").toBeTruthy();
   expect(csp).toContain("default-src 'self'");
+  expect(csp?.split(";").map(value => value.trim()).filter(value => value.startsWith("script-src "))).toEqual([
+    "script-src 'self' 'wasm-unsafe-eval' https://static.cloudflareinsights.com",
+  ]);
   expect(csp?.split(";").map(value => value.trim()).filter(value => value.startsWith("connect-src "))).toEqual([localSources]);
   expect(csp).toMatch(/(?:^|;)\s*worker-src\s+'self'\s+blob:(?:\s*;|$)/);
   expect(csp).toContain("frame-ancestors 'none'");

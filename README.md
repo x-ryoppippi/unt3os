@@ -6,7 +6,7 @@
 
 Click the animation to play the 35-second video with sound.
 
-[Start unt3os](#run-locally), then open [Agent PC](http://127.0.0.1:5213/agent) in the [T3 Code browser](https://github.com/pingdotgg/t3code/blob/main/docs/user/browser.md). Choose **Try sample**. The machine comes with Git, Python, Node and GCC. Your T3 Code agent can use it through the browser without installing a local model. You can also operate it yourself in Chrome.
+Open the live [Agent PC](https://t3os.ryoppippi.com/agent) in the [T3 Code browser](https://github.com/pingdotgg/t3code/blob/main/docs/user/browser.md); you can also [run it locally](#run-locally). Choose **Try sample**. The machine comes with Git, Python, Node and GCC. Your T3 Code agent can use it through the browser without installing a local model. You can also operate it yourself in Chrome.
 
 ![T3 Code workflow in unt3os. A copy of the running PC passes three basket tests. The patch changes len(items) to sum(items).](docs/t3-code.png)
 
@@ -30,7 +30,7 @@ The t3os installer targets a dedicated x86-64 PC. This browser experiment uses a
 
 ## Start from T3 Code
 
-From a fresh [Agent PC](http://127.0.0.1:5213/agent), choose **Open in T3 Code**. This opens a [draft](https://github.com/pingdotgg/t3code/blob/main/docs/user/prompt-links.md) in the desktop app. Check the instructions, agent and permissions before sending. The draft contains the app origin and a fixed sample task. It carries no query, fragment, files or machine state. If the app link is unavailable, use **Copy prompt**. The browser running the task must be able to reach the address in the prompt.
+From a fresh [Agent PC](https://t3os.ryoppippi.com/agent), choose **Open in T3 Code**. This opens a [draft](https://github.com/pingdotgg/t3code/blob/main/docs/user/prompt-links.md) in the desktop app. Check the instructions, agent and permissions before sending. The draft contains the app origin and a fixed sample task. It carries no query, fragment, files or machine state. If the app link is unavailable, use **Copy prompt**. The browser running the task must be able to reach the address in the prompt.
 
 If you already have a project open in T3 Code’s browser, use **Copy prompt** there and paste it into the same chat. For the sample, you can also try this short version.
 
@@ -210,7 +210,7 @@ pnpm build
 pnpm run deploy:check
 ```
 
-These commands build locally and dry-run the upload. `pnpm run deploy` builds the site and uploads it to [t3os.ryoppippi.com](https://t3os.ryoppippi.com/) from your machine. It needs a Cloudflare login with `pnpm exec cf auth login` and access to that domain. CI does not deploy. A fork changes `accountId`, `name` and `domains` in [cloudflare.config.ts](cloudflare.config.ts) first and checks the distribution requirements in [THIRD-PARTY.md](THIRD-PARTY.md). A build using R2 also needs the matching objects available on the configured origin.
+These commands build locally and dry-run the upload. `pnpm run deploy` builds the site and uploads it to [t3os.ryoppippi.com](https://t3os.ryoppippi.com/) from your machine. The zone counts visits with Cloudflare Web Analytics. The upload needs a Cloudflare login with `pnpm exec cf auth login` and access to that domain. CI does not deploy. A fork changes `accountId`, `name` and `domains` in [cloudflare.config.ts](cloudflare.config.ts) first and checks the distribution requirements in [THIRD-PARTY.md](THIRD-PARTY.md). A build using R2 also needs the matching objects available on the configured origin.
 
 ## Verify
 

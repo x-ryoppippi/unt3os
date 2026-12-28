@@ -2,6 +2,9 @@ import { readFile } from "node:fs/promises";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { expect, test, type Page } from "@playwright/test";
 
+import ubuntu from "../.cache/ubuntu/manifest.json" with { type: "json" };
+import { diskFilled } from "./disk.ts";
+
 const workspace = (page: Page) => page.locator(".workspace:visible");
 const snapshots = (page: Page) => page.getByRole("dialog");
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
@@ -111,10 +114,12 @@ test("preserves spaces and dots through download and open", async ({ page }) => 
 
 test("copies a waiting process, keeps both terminals independent and restarts cleanly", async ({ page }) => {
   test.setTimeout(120_000);
+  const filled = diskFilled(page, ubuntu);
   await page.goto("/");
   await running(page);
+  await filled;
   const requests: string[] = [];
-  page.on("request", request => {
+  page.context().on("request", request => {
     if (request.method() !== "GET" || request.url().endsWith(".bin")) requests.push(request.url());
   });
   await terminal(page, "turn=14; echo WAITING_$turn; read answer; echo $answer > branch; echo BRANCH_$answer", "WAITING_14");

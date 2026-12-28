@@ -3,6 +3,8 @@ import { expect, test, type Page } from "@playwright/test";
 import { sampleDraft } from "../src/t3";
 import archive from "../.cache/opencode/manifest.json" with { type: "json" };
 
+import { blockList } from "../src/blocks.ts";
+
 const slow = { timeout: 90_000 };
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 const output = (page: Page) => page.getByRole("log", { name: "Command output" });
@@ -10,7 +12,7 @@ const command = (page: Page) => page.getByRole("textbox", { name: "Guest command
 
 async function boot(page: Page) {
   const unexpected: string[] = [];
-  const chunks = new Set(archive.chunks.map(item => item.sha256 + ".bin"));
+  const chunks = new Set(blockList(archive).map(item => item.sha256 + ".bin"));
   await page.route(url => url.port === "11434" || chunks.has(url.pathname.split("/").pop()!), route => {
     unexpected.push(route.request().url());
     return route.abort();

@@ -13,6 +13,20 @@ export default defineConfig({
   plugins: [
     solid(),
     {
+      // The disk worker needs a stable root URL to control the whole app.
+      name: "disk-worker",
+      buildStart() {
+        if (this.environment.mode !== "build") return;
+        this.emitFile({ type: "chunk", id: "src/diskWorker.ts", fileName: "disk-sw.js" });
+      },
+      configureServer(server) {
+        server.middlewares.use("/disk-sw.js", (_request, response) => {
+          response.writeHead(200, { ...headers, "Content-Type": "text/javascript", "Cache-Control": "no-cache" });
+          response.end('import "/src/diskWorker.ts";');
+        });
+      },
+    },
+    {
       name: "public-files",
       apply: "build",
       generateBundle() {

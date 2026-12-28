@@ -2,7 +2,7 @@ import { guestOperations } from "./guestOperations";
 import { runOpenCode, type AgentRun } from "./agentRun";
 import launcher from "../guest/opencode.py?raw";
 import { agentMemoryMiB, diskProfile, memoryMiB, memoryFallbackMiB } from "./snapshot";
-import { loadDisk, type DiskProfile } from "./images";
+import { fillDisk, loadDisk, type DiskProfile } from "./images";
 import kernelUrl from "unkernel/unkernel.wasm?url";
 import type { ExecOptions, ExecResult, KernelSnapshot, Pty, WorkerKernel } from "unkernel/web";
 import instructions from "../guest/AGENTS.md?raw";
@@ -73,7 +73,10 @@ export async function createGuest(
     throw new Error("Use a browser with WebAssembly JSPI and cross-origin isolation, such as current Chrome on HTTPS or localhost.");
   }
   const profile = typeof contents === "object" ? diskProfile(contents.disks[0]) : contents === "agent" ? "agent" : "ubuntu";
-  const [distro, { createKernel }] = await Promise.all([loadDisk(signal, progress, profile), import("unkernel/web")]);
+  // The boot prefetch can outlast the boot itself.
+  let loading = true;
+  const report = (percent: number) => { if (loading) progress(percent); };
+  const [distro, { createKernel }] = await Promise.all([loadDisk(signal, report, profile), import("unkernel/web")]);
   signal.throwIfAborted();
   const vm = await createKernel({
     worker: true,
@@ -102,6 +105,9 @@ export async function createGuest(
       signal.throwIfAborted();
       system = imageName + " · aarch64";
     }
+
+    loading = false;
+    fillDisk(distro, profile, signal);
 
     const { command, capture } = guestOperations();
     const combined = (request?: AbortSignal) => request ? AbortSignal.any([signal, request]) : signal;

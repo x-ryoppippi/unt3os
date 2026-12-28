@@ -6,6 +6,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const CHUNK_SIZE = 4 * 1024 * 1024;
+export const DISK_BLOCK_SIZE = 256 * 1024;
 
 const DEFAULT_OUTPUT_DIR = ".cache/images";
 
@@ -23,7 +24,7 @@ async function writeChunk(outputDir, bytes, label) {
     if (existing.byteLength !== bytes.byteLength || sha256(existing) !== digest) {
       throw new Error(`Invalid cached ${label} image chunk at ${path}. Remove that generated file and run the packer again.`);
     }
-    return { sha256: digest, size: bytes.byteLength };
+    return digest;
   } catch (error) {
     if (error?.code !== "ENOENT") throw error;
   }
@@ -36,7 +37,7 @@ async function writeChunk(outputDir, bytes, label) {
     await rm(temporary, { force: true });
   }
 
-  return { sha256: digest, size: bytes.byteLength };
+  return digest;
 }
 
 async function checkDirectory(path) {
@@ -65,7 +66,7 @@ async function writeManifest(path, manifest, label) {
   }
 }
 
-export async function packImage(inputPath, { label = "Ubuntu", expected, outputDir = DEFAULT_OUTPUT_DIR, manifestPath = join(outputDir, "ubuntu.json") } = {}) {
+export async function packImage(inputPath, { label = "Ubuntu", expected, outputDir = DEFAULT_OUTPUT_DIR, manifestPath = join(outputDir, "ubuntu.json"), chunkSize = CHUNK_SIZE } = {}) {
   const input = resolve(inputPath);
   const output = resolve(outputDir);
   const manifestFile = resolve(manifestPath);
@@ -76,9 +77,9 @@ export async function packImage(inputPath, { label = "Ubuntu", expected, outputD
   await checkDirectory(output);
 
   const imageHash = createHash("sha256");
-  const chunks = [];
+  const digests = [];
   let imageSize = 0;
-  let buffer = Buffer.alloc(CHUNK_SIZE);
+  let buffer = Buffer.alloc(chunkSize);
   let filled = 0;
 
   for await (const sourceBytes of createReadStream(input)) {
@@ -87,27 +88,27 @@ export async function packImage(inputPath, { label = "Ubuntu", expected, outputD
     let cursor = 0;
 
     while (cursor < sourceBytes.byteLength) {
-      const copied = Math.min(CHUNK_SIZE - filled, sourceBytes.byteLength - cursor);
+      const copied = Math.min(chunkSize - filled, sourceBytes.byteLength - cursor);
       sourceBytes.copy(buffer, filled, cursor, cursor + copied);
       cursor += copied;
       filled += copied;
 
-      if (filled === CHUNK_SIZE) {
-        chunks.push(await writeChunk(output, buffer, label));
-        buffer = Buffer.alloc(CHUNK_SIZE);
+      if (filled === chunkSize) {
+        digests.push(await writeChunk(output, buffer, label));
+        buffer = Buffer.alloc(chunkSize);
         filled = 0;
       }
     }
   }
 
-  if (filled > 0) chunks.push(await writeChunk(output, buffer.subarray(0, filled), label));
+  if (filled > 0) digests.push(await writeChunk(output, buffer.subarray(0, filled), label));
 
   const digest = imageHash.digest("hex");
   const manifest = {
     sha256: digest,
     size: imageSize,
-    chunkSize: CHUNK_SIZE,
-    chunks,
+    chunkSize,
+    digests: digests.join(""),
   };
 
   if (expected !== undefined && digest !== expected) {
@@ -128,9 +129,10 @@ if (process.argv[1] && await realpath(process.argv[1]) === fileURLToPath(import.
     const manifest = await packImage(join(directory, name + ".erofs"), {
       label,
       expected,
+      chunkSize: DISK_BLOCK_SIZE,
       manifestPath: join(directory, "manifest.json"),
     });
-    process.stdout.write(`Packed ${label}: ${manifest.size} bytes into ${manifest.chunks.length} chunks\n`);
+    process.stdout.write(`Packed ${label}: ${manifest.size} bytes into ${manifest.digests.length / 64} chunks\n`);
     process.stdout.write(manifest.sha256 + "\n");
   }
 }

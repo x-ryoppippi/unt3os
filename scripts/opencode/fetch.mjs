@@ -48,4 +48,4 @@ const manifest = await packImage(archive, {
   expected: spec.sha256,
   manifestPath: dir + "manifest.json",
 });
-console.log("Verified OpenCode " + spec.version + " · " + manifest.chunks.length + " static chunks.");
+console.log("Verified OpenCode " + spec.version + " · " + manifest.digests.length / 64 + " static chunks.");

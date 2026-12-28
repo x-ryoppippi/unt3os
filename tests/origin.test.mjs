@@ -9,6 +9,9 @@ import test from "node:test";
 import { deliverAssets, imageOrigin } from "../scripts/delivery.mjs";
 
 const hash = bytes => createHash("sha256").update(bytes).digest("hex");
+const blocks = ({ size, chunkSize, digests }) => digests.match(/.{64}/g).map((sha256, index) => ({
+  sha256, size: Math.min(chunkSize, size - index * chunkSize),
+}));
 async function fixture(t) {
   const root = await mkdtemp(join(tmpdir(), "unt3os-delivery-"));
   t.after(() => rm(root, { recursive: true, force: true }));
@@ -31,7 +34,7 @@ async function fixture(t) {
     sha256: hash(image),
     size: image.byteLength,
     chunkSize: Math.max(...chunks.map(bytes => bytes.byteLength)),
-    chunks: chunkManifest,
+    digests: chunkManifest.map(chunk => chunk.sha256).join(""),
   };
   for (const [index, bytes] of chunks.entries()) {
     await writeFile(join(imageDirectory, chunkManifest[index].sha256 + ".bin"), bytes);
@@ -85,10 +88,10 @@ test("copies verified runtime assets into dist without distributing the manifest
 
   assert.equal(result.mode, "local");
   assert.equal(result.imageSha256, manifest.sha256);
-  assert.deepEqual(files.toSorted(), manifest.chunks.map(chunk => chunk.sha256 + ".bin").toSorted());
+  assert.deepEqual(files.toSorted(), blocks(manifest).map(chunk => chunk.sha256 + ".bin").toSorted());
   assert.ok(!files.includes(staleAlpine.name));
   assert.ok(files.every(file => file !== "manifest.json" && file !== "ubuntu.json"));
-  for (const chunk of manifest.chunks) {
+  for (const chunk of blocks(manifest)) {
     const bytes = await readFile(join(runtime, chunk.sha256 + ".bin"));
     assert.equal(bytes.byteLength, chunk.size);
     assert.equal(hash(bytes), chunk.sha256);
@@ -102,7 +105,7 @@ test("keeps a previous multi-image release intact when staging Ubuntu alone", as
   await writeFile(join(old, staleAlpine.name), staleAlpine.bytes);
 
   const result = await deliverAssets({ root, origin: "https://images.example.test", ...images });
-  assert.deepEqual((await readdir(result.runtimeDirectory)).toSorted(), manifest.chunks.map(chunk => chunk.sha256 + ".bin").toSorted());
+  assert.deepEqual((await readdir(result.runtimeDirectory)).toSorted(), blocks(manifest).map(chunk => chunk.sha256 + ".bin").toSorted());
   for (const directory of [old, join(root, ".cache/images")]) {
     assert.deepEqual(await readFile(join(directory, staleAlpine.name)), staleAlpine.bytes);
   }
@@ -130,7 +133,7 @@ test("stages remote assets by image digest and rewrites only connect-src", async
 
 test("repeated staging produces the same cache rules and origin policy", async t => {
   for (const origin of ["", "https://images.example.test"]) {
-    const { root, images } = await fixture(t);
+    const { root, manifest, images } = await fixture(t);
     const path = join(root, "dist/_headers");
     await deliverAssets({ root, origin, ...images });
     const first = await readFile(path, "utf8");
@@ -162,7 +165,7 @@ test("fails without deleting unknown files already in dist/runtime", async t => 
 
 test("rejects a corrupt source chunk before creating a runtime directory", async t => {
   const { root, manifest, images } = await fixture(t);
-  await writeFile(join(root, ".cache/images", manifest.chunks[0].sha256 + ".bin"), "tampered");
+  await writeFile(join(root, ".cache/images", blocks(manifest)[0].sha256 + ".bin"), "tampered");
 
   await assert.rejects(deliverAssets({ root, origin: "", ...images }), /failed size or SHA-256 verification/);
   await assert.rejects(readFile(join(root, "dist/runtime")), { code: "ENOENT" });
@@ -191,13 +194,13 @@ async function bothImages(t) {
   const { root, manifest: ubuntu, images } = await fixture(t);
   const bytes = Buffer.from("agent");
   const chunk = { sha256: hash(bytes), size: bytes.length };
-  const shared = ubuntu.chunks[0];
+  const shared = blocks(ubuntu)[0];
   const block = await readFile(join(root, ".cache/images", shared.sha256 + ".bin"));
   const agent = {
     sha256: hash(Buffer.concat([block, bytes])),
     size: shared.size + chunk.size,
     chunkSize: shared.size,
-    chunks: [shared, chunk],
+    digests: shared.sha256 + chunk.sha256,
   };
   await mkdir(join(root, ".cache/agent"));
   await writeFile(join(root, ".cache/agent/manifest.json"), JSON.stringify(agent));
@@ -205,7 +208,7 @@ async function bothImages(t) {
   return { root, ubuntu, agent, images: { ...images, agentSha256: agent.sha256 } };
 }
 
-const filenames = manifest => manifest.chunks.map(chunk => chunk.sha256 + ".bin");
+const filenames = manifest => blocks(manifest).map(chunk => chunk.sha256 + ".bin");
 
 test("bundles the exact union once and leaves image blocks out of the limited cache rules", async t => {
   const { root, ubuntu, agent, images } = await bothImages(t);
@@ -242,7 +245,7 @@ test("the CLI requires all three pins and stages separate R2 prefixes while pres
   await assert.rejects(run(), /Invalid OpenCode pin/);
   const archive = Buffer.from("compressed package");
   const opencode = { sha256: hash(archive), size: archive.length, chunkSize: archive.length,
-    chunks: [{ sha256: hash(archive), size: archive.length }] };
+    digests: hash(archive) };
   await writeFile(release, JSON.stringify({ sha256: opencode.sha256 }));
   await mkdir(join(root, ".cache/opencode"));
   await writeFile(join(root, ".cache/opencode/manifest.json"), JSON.stringify(opencode));

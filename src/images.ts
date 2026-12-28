@@ -2,59 +2,104 @@ import type { HttpDiskSpec } from "unkernel/web";
 import ubuntu from "../.cache/ubuntu/manifest.json";
 import agent from "../.cache/agent/manifest.json";
 import opencode from "../.cache/opencode/manifest.json";
+import boot from "./bootBlocks.json";
+import { blockCount, blockList, fetchBlock, openCache, type Manifest, type Source } from "./blocks";
 
 declare const __IMAGE_ORIGIN__: string;
 const disks = { ubuntu, agent };
 export type DiskProfile = keyof typeof disks;
 
-type Block = { size: number; sha256: string };
+const filled = new Set<DiskProfile>();
 
-async function imageCache() {
-  try {
-    return await caches.open("unt3os-images-v1");
-  } catch {
-    return undefined;
-  }
-}
-
-async function readBlock(cache: Cache | undefined, slot: string, block: Block) {
-  try {
-    const response = await cache?.match(slot);
-    if (!response) return;
-    const bytes = await response.blob();
-    if (bytes.size !== block.size) return;
-    const digest = await crypto.subtle.digest("SHA-256", await bytes.arrayBuffer());
-    if (new Uint8Array(digest).toHex() === block.sha256) return bytes;
-  } catch {
-    return undefined;
-  }
-}
-
-async function fetchBlock(cache: Cache | undefined, profile: string, digest: string, index: number, block: Block, signal: AbortSignal) {
-  const imageRoot = __IMAGE_ORIGIN__
+function imageRoot(digest: string) {
+  return __IMAGE_ORIGIN__
     ? __IMAGE_ORIGIN__ + "/" + digest + "/runtime/"
     : import.meta.env.DEV ? "/.cache/images/" : "/runtime/";
-  // Reuse a fixed set of slots across releases so old images do not accumulate.
-  const slot = "/runtime/" + profile + "/" + index;
-  const cached = await readBlock(cache, slot, block);
-  signal.throwIfAborted();
-  if (cached) return cached;
-
-  const name = block.sha256 + ".bin";
-  const response = await fetch(imageRoot + name, {
-    signal,
-    credentials: "omit",
-    redirect: "error",
-    integrity: "sha256-" + Uint8Array.fromHex(block.sha256).toBase64(),
-  });
-  if (!response.ok) throw new Error("Image download failed: " + response.status);
-  const bytes = await response.blob();
-  if (bytes.size !== block.size) throw new Error("Incomplete Linux image");
-  await cache?.put(slot, new Response(bytes)).catch(() => undefined);
-  return bytes;
 }
 
-async function loadAsset(profile: string, manifest: typeof ubuntu, signal: AbortSignal, progress: (percent: number) => void) {
+navigator.serviceWorker?.addEventListener("message", ({ data, ports }) => {
+  const profile = (Object.keys(disks) as DiskProfile[]).find(name => disks[name].sha256 === data?.disk);
+  ports[0]?.postMessage(profile
+    ? { profile, root: imageRoot(data.disk), manifest: disks[profile] } satisfies Source
+    : null);
+});
+navigator.serviceWorker?.startMessages();
+
+async function retireOldCache() {
+  try {
+    await caches.delete("unt3os-images-v1");
+  } catch {}
+}
+
+async function diskWorkerReady(signal: AbortSignal) {
+  const container = navigator.serviceWorker;
+  if (!container) return false;
+  const limit = AbortSignal.any([signal, AbortSignal.timeout(10_000)]);
+  const abandoned = new Promise<false>(resolve => limit.addEventListener("abort", () => resolve(false), { once: true }));
+  async function control() {
+    // Without Cache Storage there is nowhere to keep blocks for when the server goes away.
+    if (!await openCache()) return false;
+    const registering = container.register("/disk-sw.js", { type: "module" });
+    // An update check needs the network. A worker already in control does not.
+    if (container.controller) {
+      registering.catch(() => {});
+      return true;
+    }
+    if (!await registering) return false;
+    const changed = new Promise(resolve => container.addEventListener("controllerchange", resolve, { once: true, signal: limit }));
+    (await container.ready).active?.postMessage("claim");
+    if (!container.controller) await changed;
+    return true;
+  }
+  return Promise.race([control().catch(() => false), abandoned]);
+}
+
+async function pool<T>(items: readonly T[], limit: number, run: (item: T) => Promise<void>) {
+  let next = 0;
+  let failed = false;
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (!failed && next < items.length) {
+      try {
+        await run(items[next++]!);
+      } catch (error) {
+        failed = true;
+        throw error;
+      }
+    }
+  }));
+}
+
+// Asking for one byte makes the disk worker fetch, verify and keep the whole block.
+async function hold(url: string, manifest: Manifest, index: number, signal: AbortSignal) {
+  const offset = index * manifest.chunkSize;
+  const response = await fetch(url, { signal, headers: { range: `bytes=${offset}-${offset}` } });
+  if (!response.ok) throw new Error("Image download failed: " + response.status);
+  await response.arrayBuffer();
+}
+
+async function prefetch(url: string, profile: DiskProfile, signal: AbortSignal, progress: (percent: number) => void) {
+  const manifest = disks[profile];
+  const hint = boot[profile];
+  const blocks = hint.sha256 === manifest.sha256 ? hint.blocks.filter(index => index < blockCount(manifest)) : [];
+  let done = 0;
+  await pool(blocks, 8, async index => {
+    await hold(url, manifest, index, signal);
+    signal.throwIfAborted();
+    progress(Math.floor(++done * 100 / blocks.length));
+  }).catch(() => {});
+  if (!signal.aborted) progress(100);
+}
+
+/** Fetches the rest of a lazily read disk, so that it outlives the server or the network. */
+export function fillDisk(disk: HttpDiskSpec, profile: DiskProfile, signal: AbortSignal) {
+  if (disk.url.startsWith("blob:") || filled.has(profile)) return;
+  const manifest = disks[profile];
+  const blocks = Array.from({ length: blockCount(manifest) }, (_, index) => index);
+  void pool(blocks, 2, index => hold(disk.url, manifest, index, signal))
+    .then(() => filled.add(profile), () => {});
+}
+
+async function loadAsset(profile: string, manifest: Manifest, signal: AbortSignal, progress: (percent: number) => void) {
   signal.throwIfAborted();
   const group = new AbortController();
   const active = AbortSignal.any([signal, group.signal]);
@@ -63,15 +108,18 @@ async function loadAsset(profile: string, manifest: typeof ubuntu, signal: Abort
 
   async function read() {
     let loaded = 0;
-    const cache = await imageCache();
+    const cache = await openCache();
     active.throwIfAborted();
-    const parts = await Promise.all(manifest.chunks.map(async (block, index) => {
-      const part = await fetchBlock(cache, profile, manifest.sha256, index, block, active);
+    const source = { profile, root: imageRoot(manifest.sha256), manifest };
+    const blocks = blockList(manifest);
+    const parts = new Array<Blob>(blocks.length);
+    await pool(blocks.map((_, index) => index), 16, async index => {
+      const part = await fetchBlock(cache, source, index, active);
       active.throwIfAborted();
+      parts[index] = part;
       loaded += part.size;
       progress(Math.floor(loaded * 100 / manifest.size));
-      return part;
-    }));
+    });
     active.throwIfAborted();
     return new Blob(parts);
   }
@@ -95,11 +143,21 @@ export async function loadDisk(
   progress: (percent: number) => void,
   profile: DiskProfile = "ubuntu",
 ): Promise<HttpDiskSpec> {
-  // A Blob gives the SDK byte ranges without a Cloudflare Worker or a network-facing guest.
   const manifest = disks[profile];
+  signal.throwIfAborted();
+  void retireOldCache();
+  const spec = { kind: "http", readOnly: true, sha256: manifest.sha256, prefetch: false } as const;
+  const lazy = await diskWorkerReady(signal);
+  signal.throwIfAborted();
+  if (lazy) {
+    const url = new URL(`/_disk/${profile}/${manifest.sha256}`, location.href).href;
+    void prefetch(url, profile, signal, progress);
+    return { ...spec, url, cacheTurns: false };
+  }
+  // Without a disk worker, a Blob of the whole image gives the SDK its byte ranges.
   const bytes = await loadAsset(profile, manifest, signal, progress);
   signal.throwIfAborted();
   const url = URL.createObjectURL(bytes);
   signal.addEventListener("abort", () => URL.revokeObjectURL(url), { once: true });
-  return { kind: "http", url, readOnly: true, sha256: manifest.sha256 };
+  return { ...spec, url };
 }

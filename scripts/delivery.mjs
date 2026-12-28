@@ -34,29 +34,18 @@ function validateManifest(manifest, label) {
     manifest.size <= 0 ||
     !Number.isSafeInteger(manifest.chunkSize) ||
     manifest.chunkSize <= 0 ||
-    !Array.isArray(manifest.chunks) ||
-    manifest.chunks.length === 0
+    typeof manifest.digests !== "string" ||
+    !/^(?:[a-f0-9]{64})+$/.test(manifest.digests) ||
+    manifest.digests.length / 64 !== Math.ceil(manifest.size / manifest.chunkSize)
   ) {
     throw new Error("Invalid " + label + " image manifest");
   }
 
-  let totalSize = 0;
-  for (const [index, chunk] of manifest.chunks.entries()) {
-    if (
-      !chunk ||
-      !validDigest(chunk.sha256) ||
-      !Number.isSafeInteger(chunk.size) ||
-      chunk.size <= 0 ||
-      chunk.size > manifest.chunkSize ||
-      (index < manifest.chunks.length - 1 && chunk.size !== manifest.chunkSize)
-    ) {
-      throw new Error("Invalid " + label + " image chunk at index " + index);
-    }
-    totalSize += chunk.size;
-  }
-
-  if (totalSize !== manifest.size) throw new Error(label + " image manifest size does not match its chunks");
-  return manifest;
+  const chunks = manifest.digests.match(/.{64}/g).map((sha256, index) => ({
+    sha256,
+    size: Math.min(manifest.chunkSize, manifest.size - index * manifest.chunkSize),
+  }));
+  return { ...manifest, chunks };
 }
 
 async function directoryAt(root, segments, { create = false } = {}) {

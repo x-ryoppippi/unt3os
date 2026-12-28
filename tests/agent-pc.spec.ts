@@ -4,6 +4,8 @@ import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import archive from "../.cache/opencode/manifest.json" with { type: "json" };
 
+import { blockList } from "../src/blocks.ts";
+
 const slow = { timeout: 90_000 };
 const model = "fixture:local";
 const local = { details: {}, capabilities: ["completion", "tools"] };
@@ -19,7 +21,7 @@ async function boot(page: Page, replies: unknown[] = [], archiveMode: "fail" | "
     expect(request.postDataJSON()).toEqual({ model });
     await route.fulfill({ json: replies.shift() ?? {}, headers: { "Access-Control-Allow-Origin": "*" } });
   });
-  const names = new Set(archive.chunks.map(block => block.sha256 + ".bin"));
+  const names = new Set(blockList(archive).map(block => block.sha256 + ".bin"));
   await page.route(url => names.has(url.pathname.split("/").pop()!), async route => {
     chunks.push(route.request().url());
     if (archiveMode === "download") await route.continue();
@@ -98,14 +100,14 @@ test("rewinding after an archive failure restores guest files and the live shell
 
 async function pauseRewind(page: Page) {
   await page.evaluate(() => {
-    const match = Cache.prototype.match;
+    const open = CacheStorage.prototype.open;
     const resume = new Promise<void>(resolve => addEventListener("release-restore", () => resolve(), { once: true }));
-    Cache.prototype.match = async function (key, options) {
-      if (typeof key === "string" && key.startsWith("/runtime/agent/")) {
+    CacheStorage.prototype.open = async function (name) {
+      if (name === "unt3os-disk-v2") {
         document.documentElement.dataset.restoring = "yes";
         await resume;
       }
-      return match.call(this, key, options);
+      return open.call(this, name);
     };
   });
   await button(page, "Rewind").click();

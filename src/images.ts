@@ -119,15 +119,18 @@ export function fillDisk(disk: HttpDiskSpec, profile: DiskProfile, signal: Abort
   const manifest = disks[profile];
   const hint = boot[profile];
   const soon = hint.sha256 === manifest.sha256 ? hint.tools : [];
-  const blocks = [...new Set([...soon, ...Array.from({ length: blockCount(manifest) }, (_, index) => index)])];
+  const rest = Array.from({ length: blockCount(manifest) }, (_, index) => index).filter(index => !soon.includes(index));
   // Another workspace may be filling the same disk. Take over only if it closes early.
   const fill = (fills.get(profile) ?? Promise.resolve()).then(async () => {
     if (signal.aborted || filled.has(profile)) return;
     const cache = await openCache(manifest);
-    await pool(blocks, 2, async index => {
+    const keep = (url: string) => async (index: number) => {
       if (cache && await isKept(cache, manifest, index)) return;
-      await hold(disk.url + "?fill", manifest, index, signal);
-    });
+      await hold(url, manifest, index, signal);
+    };
+    // The guest would otherwise wait for these one at a time as soon as a task starts.
+    await pool(soon, 6, keep(disk.url));
+    await pool(rest, 2, keep(disk.url + "?fill"));
     filled.add(profile);
   }).catch(() => {});
   // Cache API operations cannot take a signal, so a closed workspace gives up its turn itself.

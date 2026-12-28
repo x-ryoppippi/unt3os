@@ -103,7 +103,7 @@ async function pauseRewind(page: Page) {
     const open = CacheStorage.prototype.open;
     const resume = new Promise<void>(resolve => addEventListener("release-restore", () => resolve(), { once: true }));
     CacheStorage.prototype.open = async function (name) {
-      if (name === "unt3os-disk-v2") {
+      if (name.startsWith("unt3os-disk-")) {
         document.documentElement.dataset.restoring = "yes";
         await resume;
       }

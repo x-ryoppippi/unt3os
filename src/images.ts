@@ -3,13 +3,14 @@ import ubuntu from "../.cache/ubuntu/manifest.json";
 import agent from "../.cache/agent/manifest.json";
 import opencode from "../.cache/opencode/manifest.json";
 import boot from "./bootBlocks.json";
-import { blockCount, blockList, fetchBlock, openCache, type Manifest, type Source } from "./blocks";
+import { blockCount, blockList, cachePrefix, fetchBlock, isKept, openCache, type Manifest, type Source } from "./blocks";
 
 declare const __IMAGE_ORIGIN__: string;
 const disks = { ubuntu, agent };
 export type DiskProfile = keyof typeof disks;
 
 const filled = new Set<DiskProfile>();
+const fills = new Map<DiskProfile, Promise<void>>();
 
 function imageRoot(digest: string) {
   return __IMAGE_ORIGIN__
@@ -25,20 +26,42 @@ navigator.serviceWorker?.addEventListener("message", ({ data, ports }) => {
 });
 navigator.serviceWorker?.startMessages();
 
-async function retireOldCache() {
+// A tab holds a shared lock on every image it uses. Images from other releases go once no tab holds theirs.
+async function retireOldCaches() {
   try {
-    await caches.delete("unt3os-images-v1");
+    const current = new Set([ubuntu, agent, opencode].map(({ sha256 }) => cachePrefix + sha256));
+    for (const name of await caches.keys()) {
+      if (name === "unt3os-images-v1") await caches.delete(name);
+      if (!name.startsWith(cachePrefix) || current.has(name)) continue;
+      await navigator.locks.request(name, { ifAvailable: true }, lock => lock && caches.delete(name));
+    }
   } catch {}
 }
 
-async function diskWorkerReady(signal: AbortSignal) {
+const held = new Map<string, Promise<void>>();
+
+function holdImage(sha256: string) {
+  let hold = held.get(sha256);
+  if (!hold) {
+    hold = new Promise(resolve => {
+      navigator.locks.request(cachePrefix + sha256, { mode: "shared" }, () => {
+        resolve();
+        return new Promise<never>(() => {});
+      }).catch(() => resolve());
+    });
+    held.set(sha256, hold);
+  }
+  return hold;
+}
+
+async function diskWorkerReady(manifest: Manifest, signal: AbortSignal) {
   const container = navigator.serviceWorker;
   if (!container) return false;
   const limit = AbortSignal.any([signal, AbortSignal.timeout(10_000)]);
   const abandoned = new Promise<false>(resolve => limit.addEventListener("abort", () => resolve(false), { once: true }));
   async function control() {
     // Without Cache Storage there is nowhere to keep blocks for when the server goes away.
-    if (!await openCache()) return false;
+    if (!await openCache(manifest)) return false;
     const registering = container.register("/disk-sw.js", { type: "module" });
     // An update check needs the network. A worker already in control does not.
     if (container.controller) {
@@ -94,9 +117,20 @@ async function prefetch(url: string, profile: DiskProfile, signal: AbortSignal, 
 export function fillDisk(disk: HttpDiskSpec, profile: DiskProfile, signal: AbortSignal) {
   if (disk.url.startsWith("blob:") || filled.has(profile)) return;
   const manifest = disks[profile];
-  const blocks = Array.from({ length: blockCount(manifest) }, (_, index) => index);
-  void pool(blocks, 2, index => hold(disk.url, manifest, index, signal))
-    .then(() => filled.add(profile), () => {});
+  const hint = boot[profile];
+  const soon = hint.sha256 === manifest.sha256 ? hint.tools : [];
+  const blocks = [...new Set([...soon, ...Array.from({ length: blockCount(manifest) }, (_, index) => index)])];
+  // Another workspace may be filling the same disk. Take over only if it closes early.
+  const fill = (fills.get(profile) ?? Promise.resolve()).then(async () => {
+    if (signal.aborted || filled.has(profile)) return;
+    const cache = await openCache(manifest);
+    await pool(blocks, 2, async index => {
+      if (cache && await isKept(cache, manifest, index)) return;
+      await hold(disk.url + "?fill", manifest, index, signal);
+    });
+    filled.add(profile);
+  }).catch(() => {});
+  fills.set(profile, fill);
 }
 
 async function loadAsset(profile: string, manifest: Manifest, signal: AbortSignal, progress: (percent: number) => void) {
@@ -108,7 +142,7 @@ async function loadAsset(profile: string, manifest: Manifest, signal: AbortSigna
 
   async function read() {
     let loaded = 0;
-    const cache = await openCache();
+    const cache = await openCache(manifest);
     active.throwIfAborted();
     const source = { profile, root: imageRoot(manifest.sha256), manifest };
     const blocks = blockList(manifest);
@@ -135,6 +169,7 @@ async function loadAsset(profile: string, manifest: Manifest, signal: AbortSigna
 }
 
 export async function loadOpenCode(signal: AbortSignal, progress: (percent: number) => void) {
+  await holdImage(opencode.sha256);
   return loadAsset("opencode", opencode, signal, progress);
 }
 
@@ -145,9 +180,11 @@ export async function loadDisk(
 ): Promise<HttpDiskSpec> {
   const manifest = disks[profile];
   signal.throwIfAborted();
-  void retireOldCache();
+  await holdImage(manifest.sha256);
+  signal.throwIfAborted();
+  void retireOldCaches();
   const spec = { kind: "http", readOnly: true, sha256: manifest.sha256, prefetch: false } as const;
-  const lazy = await diskWorkerReady(signal);
+  const lazy = await diskWorkerReady(manifest, signal);
   signal.throwIfAborted();
   if (lazy) {
     const url = new URL(`/_disk/${profile}/${manifest.sha256}`, location.href).href;

@@ -114,10 +114,9 @@ test("preserves spaces and dots through download and open", async ({ page }) => 
 
 test("copies a waiting process, keeps both terminals independent and restarts cleanly", async ({ page }) => {
   test.setTimeout(120_000);
-  const filled = diskFilled(page, ubuntu);
   await page.goto("/");
   await running(page);
-  await filled;
+  await diskFilled(page, ubuntu);
   const requests: string[] = [];
   page.context().on("request", request => {
     if (request.method() !== "GET" || request.url().endsWith(".bin")) requests.push(request.url());

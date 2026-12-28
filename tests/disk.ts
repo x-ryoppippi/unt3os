@@ -1,11 +1,13 @@
-import type { Page } from "@playwright/test";
-import { blockCount, type Manifest } from "../src/blocks.ts";
+import { expect, type Page } from "@playwright/test";
+import { blockList, cachePrefix, type Manifest } from "../src/blocks.ts";
 
-/** Resolves once the background fill has asked for the last block. Call it before the boot it watches. */
-export function diskFilled(page: Page, manifest: Manifest) {
-  const offset = (blockCount(manifest) - 1) * manifest.chunkSize;
-  return page.waitForEvent("requestfinished", {
-    predicate: request => request.url().includes("/_disk/") && request.headers().range === `bytes=${offset}-${offset}`,
-    timeout: 60_000,
-  });
+export const keptBlocks = (page: Page, manifest: Manifest) => page.evaluate(
+  async name => await caches.has(name) ? (await (await caches.open(name)).keys()).length : 0,
+  cachePrefix + manifest.sha256,
+);
+
+/** Waits until the background fill has stored the whole disk. */
+export async function diskFilled(page: Page, manifest: Manifest) {
+  const distinct = new Set(blockList(manifest).map(({ sha256 }) => sha256)).size;
+  await expect.poll(() => keptBlocks(page, manifest), { timeout: 60_000 }).toBe(distinct);
 }

@@ -35,13 +35,12 @@ async function boot(page: Page, path: string, disk: typeof ubuntu) {
       headers: { "access-control-allow-origin": "*" },
     });
   });
-  const filled = diskFilled(page, disk);
   const response = await page.goto(path);
   const csp = response?.headers()["content-security-policy"];
   const sources = csp?.split(";").map(value => value.trim()).find(value => value.startsWith("connect-src "));
   expect(sources).toBe("connect-src 'self' blob: http://127.0.0.1:11434/api/show http://127.0.0.1:11434/v1/chat/completions " + origin);
   await expect(page.locator(".state")).toHaveText("Running", { timeout: 30_000 });
-  await filled;
+  await diskFilled(page, disk);
   expect(new Set(seen)).toEqual(new Set([...objects.keys()].filter(key => key.startsWith("/" + disk.sha256 + "/"))));
 }
 

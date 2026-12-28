@@ -1,8 +1,8 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import ubuntu from "../.cache/ubuntu/manifest.json" with { type: "json" };
 import boot from "../src/bootBlocks.json" with { type: "json" };
-import { blockList } from "../src/blocks.ts";
-import { diskFilled } from "./disk.ts";
+import { blockList, cachePrefix } from "../src/blocks.ts";
+import { diskFilled, keptBlocks } from "./disk.ts";
 
 const blocks = blockList(ubuntu);
 const file = (index: number) => blocks[index]!.sha256 + ".bin";
@@ -20,7 +20,8 @@ function imageRequests(page: Page) {
   return seen;
 }
 
-const cached = (page: Page) => page.evaluate(async () => (await (await caches.open("unt3os-disk-v2")).keys()).length);
+const cacheName = cachePrefix + ubuntu.sha256;
+const slot = "/runtime/" + blocks[0]!.sha256;
 
 async function observeDisks(page: Page) {
   await page.addInitScript(size => {
@@ -46,28 +47,25 @@ test("reads no boot block from the network twice and replaces only a corrupt cac
   test.setTimeout(150_000);
   const seen = imageRequests(page);
   await observeDisks(page);
-  let filled = diskFilled(page, ubuntu);
   await page.goto("/");
   await running(page);
-  await filled;
+  await diskFilled(page, ubuntu);
   expect(new Set(seen)).toEqual(names);
   await expect(page.locator("html")).not.toHaveAttribute("data-disks");
 
   seen.length = 0;
-  filled = diskFilled(page, ubuntu);
   await page.reload();
   await running(page);
-  await filled;
+  await diskFilled(page, ubuntu);
   expect(seen).toEqual([]);
 
-  await page.evaluate(async size => {
-    const cache = await caches.open("unt3os-disk-v2");
-    await cache.put("/runtime/ubuntu/0", new Response(new Uint8Array(size)));
-  }, blocks[0]!.size);
-  filled = diskFilled(page, ubuntu);
+  await page.evaluate(async ({ cacheName, slot, size }) => {
+    const cache = await caches.open(cacheName);
+    await cache.put(slot, new Response(new Uint8Array(size)));
+  }, { cacheName, slot, size: blocks[0]!.size });
   await page.reload();
   await running(page);
-  await filled;
+  await diskFilled(page, ubuntu);
   expect(seen).toEqual([file(0)]);
 
   // Every block is local now, so a new machine boots without the server.
@@ -92,7 +90,7 @@ test("boots before the whole image is downloaded", async ({ page }) => {
     await page.goto("/");
     await running(page);
     expect(far.size).toBeGreaterThan(0);
-    expect(await cached(page)).toBeLessThan(blocks.length);
+    expect(await keptBlocks(page, ubuntu)).toBeLessThan(blocks.length);
   } finally {
     gate.resolve();
     await page.context().unrouteAll({ behavior: "ignoreErrors" });
@@ -107,11 +105,32 @@ test("removes the previous release's image cache", async ({ page }) => {
   expect(await page.evaluate(() => caches.has("unt3os-images-v1"))).toBe(false);
 });
 
+test("keeps another release's blocks until its last tab closes", async ({ context, page }) => {
+  const other = cachePrefix + "0".repeat(64);
+  const old = await context.newPage();
+  await old.goto("/guide");
+  await old.evaluate(async name => {
+    await (await caches.open(name)).put("/runtime/block", new Response("old"));
+    await new Promise<void>(resolve => {
+      void navigator.locks.request(name, { mode: "shared" }, () => { resolve(); return new Promise(() => {}); });
+    });
+  }, other);
+  await page.goto("/");
+  await running(page);
+  await diskFilled(page, ubuntu);
+  expect(await page.evaluate(name => caches.has(name), other)).toBe(true);
+
+  await old.close();
+  await page.reload();
+  await running(page);
+  await expect.poll(() => page.evaluate(name => caches.has(name), other)).toBe(false);
+});
+
 test("never uses a corrupt block from the network", async ({ page }) => {
   await page.context().route("**/" + file(0), route => route.fulfill({ body: Buffer.alloc(blocks[0]!.size) }));
   await page.goto("/");
   await expect(page.locator("footer .state")).toHaveText("Failed", { timeout: 45_000 });
-  expect(await page.evaluate(async () => !!await (await caches.open("unt3os-disk-v2")).match("/runtime/ubuntu/0"))).toBe(false);
+  expect(await page.evaluate(async ({ cacheName, slot }) => !!await (await caches.open(cacheName)).match(slot), { cacheName, slot })).toBe(false);
 });
 
 test("answers single ranges of a disk and refuses others", async ({ page }) => {
@@ -200,10 +219,10 @@ test.describe("without a service worker", () => {
     await running(page);
     expect(seen).toEqual([]);
 
-    await page.evaluate(async size => {
-      const cache = await caches.open("unt3os-disk-v2");
-      await cache.put("/runtime/ubuntu/0", new Response(new Uint8Array(size)));
-    }, blocks[0]!.size);
+    await page.evaluate(async ({ cacheName, slot, size }) => {
+      const cache = await caches.open(cacheName);
+      await cache.put(slot, new Response(new Uint8Array(size)));
+    }, { cacheName, slot, size: blocks[0]!.size });
     await page.reload();
     await running(page);
     expect(seen).toEqual([file(0)]);

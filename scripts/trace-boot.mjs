@@ -33,12 +33,25 @@ const profiles = {
   },
 };
 
+// What a first task is likely to need, in order.
+const tools = {
+  ubuntu: ["git --version", "python3 -c 'import json, pathlib, sys'", "jq --version", "rg --version"],
+  agent: [
+    "git init -q t; cd t; echo a > a; git add a; git -c user.name=a -c user.email=a@b commit -qm a; git diff HEAD; git status",
+    "python3 -I -c 'import argparse, io, json, os, pathlib, re, subprocess, tempfile, unittest, zipfile'",
+    "node -e 0",
+    "echo 'int main(void){return 0;}' > a.c; gcc a.c -o a",
+    "rg --version; jq --version",
+  ],
+};
+
 const lists = [];
 for (const [name, profile] of Object.entries(profiles)) {
   const manifest = JSON.parse(await text(".cache/" + name + "/manifest.json"));
   const image = await open(new URL(".cache/" + name + "/" + name + ".erofs", root));
   // The SDK always starts by reading the head of the image.
-  const blocks = new Set([0]);
+  let blocks = new Set([0]);
+  const boot = blocks;
   const distro = {
     size: manifest.size,
     readOnly: true,
@@ -69,12 +82,17 @@ for (const [name, profile] of Object.entries(profiles)) {
       screen += decoder.decode(bytes, { stream: true });
       if (screen.includes("/workspace")) break;
     }
+    blocks = new Set();
+    for (const script of tools[name]) {
+      const result = await vm.exec("/bin/bash", ["-c", script], { user: "root", cwd: "/tmp", env });
+      if (result.exitCode !== 0) throw new Error(result.stderr);
+    }
   } finally {
     await vm.stop();
     await image.close();
   }
-  lists.push(`  "${name}": ${JSON.stringify({ sha256: manifest.sha256, blocks: [...blocks] })}`);
-  process.stdout.write(name + ": " + blocks.size + " blocks\n");
+  lists.push(`  "${name}": ${JSON.stringify({ sha256: manifest.sha256, blocks: [...boot], tools: [...blocks].filter(block => !boot.has(block)) })}`);
+  process.stdout.write(name + ": " + boot.size + " boot blocks, " + blocks.size + " tool blocks\n");
 }
 await writeFile(new URL("src/bootBlocks.json", root), "{\n" + lists.join(",\n") + "\n}\n");
 process.exit(0);

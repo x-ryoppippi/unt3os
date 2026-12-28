@@ -1,4 +1,4 @@
-export const cacheName = "unt3os-disk-v2";
+export const cachePrefix = "unt3os-disk-";
 
 export type Manifest = { sha256: string; size: number; chunkSize: number; digests: string };
 export type Source = { profile: string; root: string; manifest: Manifest };
@@ -15,12 +15,22 @@ export function blockList(manifest: Manifest) {
   return Array.from({ length: blockCount(manifest) }, (_, index) => blockAt(manifest, index));
 }
 
-export async function openCache() {
+// Tabs on different releases can run at once, so each image keeps its own blocks.
+export async function openCache({ sha256 }: Manifest) {
   try {
-    return await caches.open(cacheName);
+    return await caches.open(cachePrefix + sha256);
   } catch {
     return undefined;
   }
+}
+
+function slotFor(digest: string) {
+  return "/runtime/" + digest;
+}
+
+/** Whether a block was stored. Reads for the guest still check its bytes. */
+export async function isKept(cache: Cache, manifest: Manifest, index: number) {
+  return await cache.match(slotFor(blockAt(manifest, index).sha256)) !== undefined;
 }
 
 async function readBlock(cache: Cache | undefined, slot: string, block: { size: number; sha256: string }) {
@@ -36,10 +46,9 @@ async function readBlock(cache: Cache | undefined, slot: string, block: { size: 
   }
 }
 
-export async function fetchBlock(cache: Cache | undefined, { profile, root, manifest }: Source, index: number, signal?: AbortSignal) {
+export async function fetchBlock(cache: Cache | undefined, { root, manifest }: Source, index: number, signal?: AbortSignal) {
   const block = blockAt(manifest, index);
-  // Reuse a fixed set of slots across releases so old images do not accumulate.
-  const slot = "/runtime/" + profile + "/" + index;
+  const slot = slotFor(block.sha256);
   const cached = await readBlock(cache, slot, block);
   signal?.throwIfAborted();
   if (cached) return cached;

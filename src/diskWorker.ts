@@ -11,6 +11,8 @@ declare function skipWaiting(): Promise<void>;
 
 const sources = new Map<string, Source>();
 const reading = new Map<string, Promise<Blob>>();
+let guestReads = 0;
+let lastGuestRead = 0;
 const isolation = { "Cross-Origin-Resource-Policy": "same-origin" };
 
 // The pages hold the manifests, so a restarted worker asks them again and any release can be served.
@@ -32,11 +34,19 @@ async function sourceFor(profile: string, sha256: string) {
   return source;
 }
 
+// Lets the guest's own reads have the network and the CPU first.
+async function quiet() {
+  const giveUp = Date.now() + 5_000;
+  while ((guestReads || Date.now() - lastGuestRead < 250) && Date.now() < giveUp) {
+    await new Promise(resolve => setTimeout(resolve, 50));
+  }
+}
+
 function load(source: Source, index: number) {
   const key = source.profile + "/" + source.manifest.sha256 + "/" + index;
   let block = reading.get(key);
   if (!block) {
-    block = openCache().then(cache => fetchBlock(cache, source, index)).finally(() => reading.delete(key));
+    block = openCache(source.manifest).then(cache => fetchBlock(cache, source, index)).finally(() => reading.delete(key));
     reading.set(key, block);
   }
   return block;
@@ -49,7 +59,7 @@ function unsatisfiable(size?: number) {
   });
 }
 
-async function read(profile: string, sha256: string, range: string | null) {
+async function read(profile: string, sha256: string, range: string | null, background: boolean) {
   const match = /^bytes=(\d{1,15})-(\d{0,15})$/.exec(range ?? "");
   if (!match) return unsatisfiable();
   const source = await sourceFor(profile, sha256);
@@ -59,11 +69,19 @@ async function read(profile: string, sha256: string, range: string | null) {
   if (start >= size || last < start) return unsatisfiable(size);
   const end = Math.min(last, size - 1) + 1;
   const first = Math.floor(start / chunkSize);
+  if (background) await quiet();
+  else guestReads++;
+  const settled = () => {
+    if (background) return;
+    guestReads--;
+    lastGuestRead = Date.now();
+  };
   const blocks = Array.from({ length: Math.ceil(end / chunkSize) - first }, (_, offset) => {
     const block = load(source, first + offset);
     block.catch(() => {});
     return block;
   });
+  void Promise.allSettled(blocks).then(settled);
   // Fail with a status while there is still one to send.
   await blocks[0];
   let next = 0;
@@ -99,6 +117,6 @@ addEventListener("fetch", event => {
   const url = new URL(request.url);
   const disk = /^\/_disk\/(ubuntu|agent)\/([a-f0-9]{64})$/.exec(url.pathname);
   if (!disk || url.origin !== location.origin || request.method !== "GET") return;
-  respondWith.call(event, read(disk[1]!, disk[2]!, request.headers.get("range"))
+  respondWith.call(event, read(disk[1]!, disk[2]!, request.headers.get("range"), url.search === "?fill")
     .catch(() => new Response(null, { status: 502, headers: isolation })));
 });

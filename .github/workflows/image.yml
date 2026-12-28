@@ -16,6 +16,7 @@ permissions:
 jobs:
   build:
     strategy:
+      fail-fast: false
       matrix:
         profile: [ubuntu, agent]
     runs-on: ubuntu-24.04-arm

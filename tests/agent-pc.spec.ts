@@ -120,7 +120,7 @@ async function pauseRewind(page: Page) {
 }
 
 test("Stop releases a pending cache write and a failed terminal can still rewind", async ({ page }) => {
-  await page.addInitScript(() => {
+  await page.addInitScript(image => {
     window.Worker = class extends Worker {
       constructor(...args: ConstructorParameters<typeof Worker>) {
         super(...args);
@@ -130,12 +130,12 @@ test("Stop releases a pending cache write and a failed terminal can still rewind
     const resume = new Promise<void>(resolve => addEventListener("resume-cache", () => resolve(), { once: true }));
     const put = Cache.prototype.put;
     Cache.prototype.put = async function (key, response) {
-      if (typeof key !== "string" || !key.startsWith("/runtime/opencode/")) return put.call(this, key, response);
+      if (typeof key !== "string" || !image.includes(key.replace("/runtime/", ""))) return put.call(this, key, response);
       document.documentElement.dataset.write = "pending";
       await resume;
       document.documentElement.dataset.write = "done";
     };
-  });
+  }, archive.digests);
   const { calls } = await boot(page, [local], "download");
   await sample(page);
   await button(page, "Allow this run").click();

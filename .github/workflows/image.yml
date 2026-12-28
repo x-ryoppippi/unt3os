@@ -7,6 +7,7 @@ on:
       - .github/workflows/image.yml
       - scripts/devkit/**
       - scripts/fetch-devkit.mjs
+      - scripts/images.json
       - scripts/ubuntu/**
 
 permissions:
@@ -42,3 +43,7 @@ jobs:
           corepack enable
           pnpm install --frozen-lockfile --ignore-scripts
           node scripts/bench-guest.mjs .cache/agent/agent.erofs | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Compare with the pinned digest
+        run: |
+          pinned=$(jq -r .${{ matrix.profile }}.sha256 scripts/images.json)
+          echo "$pinned  .cache/${{ matrix.profile }}/${{ matrix.profile }}.erofs" | sha256sum --check
